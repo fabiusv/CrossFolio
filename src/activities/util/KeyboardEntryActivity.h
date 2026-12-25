@@ -45,6 +45,7 @@ class KeyboardEntryActivity : public Activity {
   size_t maxLength;
   InputType inputType;
   bool passwordVisible = false;
+  int inputTop() const;
 #if FREEINK_DEVICE_PICCO
   bool predictive = false;
   std::unique_ptr<crossfolio::History> history;
@@ -53,6 +54,9 @@ class KeyboardEntryActivity : public Activity {
   std::atomic<uint32_t> shownStrip{0};
   uint32_t pressedStrip = 0;
   bool tapPrediction(int x, int y);
+  GfxRenderer::Orientation entryOrientation = GfxRenderer::Orientation::Portrait;
+  bool landscapeEntry() const;
+  void rotate();
 #endif
 
   ButtonNavigator buttonNavigator;

@@ -30,6 +30,13 @@ constexpr int KEYBOARD_PANEL_PADDING = 4;
 constexpr int BUTTON_KEY_HEIGHT = 42;
 constexpr int BUTTON_KEYBOARD_HINT_GAP = 4;
 
+#if FREEINK_DEVICE_PICCO
+// Thin gaps leave the width to the keys. The side padding keeps the outer keys
+// off the screen border, where touches are less reliable.
+constexpr int PICCO_KEY_GAP = 2;
+constexpr int PICCO_SIDE_PADDING = 10;
+#endif
+
 int keyboardGap(const ThemeMetrics& metrics) { return std::max(metrics.keyboardKeySpacing, KEYBOARD_MIN_GAP); }
 
 int keyboardKeysHeight(const ThemeMetrics& metrics, const int rows, const bool hasTouch) {
@@ -138,6 +145,18 @@ const fui::KeyboardLayout URL_SNIPPET_LAYOUT{URL_SNIP_ROWS, 4};
 
 }  // namespace
 
+#if FREEINK_DEVICE_PICCO
+namespace {
+// Session-only choices, kept until restart.
+std::atomic<crossfolio::Language> predictionLanguage{crossfolio::Language::German};
+GfxRenderer::Orientation keyboardOrientation = GfxRenderer::Orientation::Portrait;
+using crossfolio::LANGUAGE_WIDTH;
+using crossfolio::ROTATE_WIDTH;
+using crossfolio::STRIP_HEIGHT;
+using crossfolio::STRIP_MARGIN;
+}  // namespace
+#endif
+
 void KeyboardEntryActivity::onEnter() {
   Activity::onEnter();
   cursorPos = text.length();
@@ -149,8 +168,11 @@ void KeyboardEntryActivity::onEnter() {
   showLangKey = (enabledLayouts & (enabledLayouts - 1)) != 0;
 #if FREEINK_DEVICE_PICCO
   if (predictive) {
-    layoutId = fui::KeyboardLayoutId::QwertzDe;
+    layoutId = fui::KeyboardLayoutId::QwertyEn;
     showLangKey = false;
+    RenderLock lock;
+    entryOrientation = renderer.getOrientation();
+    renderer.setOrientation(keyboardOrientation);
   }
 #endif
   shifted = false;
@@ -175,7 +197,22 @@ void KeyboardEntryActivity::onEnter() {
   requestUpdate();
 }
 
-void KeyboardEntryActivity::onExit() { Activity::onExit(); }
+void KeyboardEntryActivity::onExit() {
+#if FREEINK_DEVICE_PICCO
+  // ActivityManager holds the render lock here.
+  if (predictive) renderer.setOrientation(entryOrientation);
+#endif
+  Activity::onExit();
+}
+
+int KeyboardEntryActivity::inputTop() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+#if FREEINK_DEVICE_PICCO
+  // Landscape needs this height for the suggestion strip.
+  if (landscapeEntry()) return metrics.topPadding + metrics.headerHeight;
+#endif
+  return metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 5 + metrics.keyboardVerticalOffset;
+}
 
 const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
   if (symbols) return fui::builtinKeyboardLayout(layoutId, shifted, true);
@@ -183,7 +220,13 @@ const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
     if (urlPanel) return URL_SNIPPET_LAYOUT;
     return shifted ? URL_SHIFT_LAYOUT : URL_LAYOUT;
   }
-  return fui::builtinKeyboardLayout(layoutId, shifted, false, /*numberRow=*/true, showLangKey);
+#if FREEINK_DEVICE_PICCO
+  // Digits stay on the symbols layer when there is no height for their own row.
+  const bool numberRow = !landscapeEntry();
+#else
+  constexpr bool numberRow = true;
+#endif
+  return fui::builtinKeyboardLayout(layoutId, shifted, false, numberRow, showLangKey);
 }
 
 const fui::KeyboardKey* KeyboardEntryActivity::selectedKey() const {
@@ -475,8 +518,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   const Rect content = UITheme::getContentArea(renderer);
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = inputTop();
 
   int availableWidth = content.width;
   if (gpio.deviceIsX3()) {
@@ -561,13 +603,31 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
 }
 
 #if FREEINK_DEVICE_PICCO
-namespace {
-// Session-only language choice, independent of the physical key positions.
-std::atomic<crossfolio::Language> predictionLanguage{crossfolio::Language::German};
-using crossfolio::LANGUAGE_WIDTH;
-using crossfolio::STRIP_HEIGHT;
-using crossfolio::STRIP_MARGIN;
-}  // namespace
+bool KeyboardEntryActivity::landscapeEntry() const {
+  return predictive && renderer.getScreenWidth() > renderer.getScreenHeight();
+}
+
+void KeyboardEntryActivity::rotate() {
+  RenderLock lock;
+  switch (keyboardOrientation) {
+    case GfxRenderer::Orientation::Portrait:
+      keyboardOrientation = GfxRenderer::Orientation::LandscapeClockwise;
+      break;
+    case GfxRenderer::Orientation::LandscapeClockwise:
+      keyboardOrientation = GfxRenderer::Orientation::LandscapeCounterClockwise;
+      break;
+    default:
+      keyboardOrientation = GfxRenderer::Orientation::Portrait;
+      break;
+  }
+  renderer.setOrientation(keyboardOrientation);
+  // The published key positions belong to the old orientation.
+  interactionsReady = false;
+  shownStrip = 0;
+  pressedStrip = 0;
+  clampSelection();
+}
+
 void KeyboardEntryActivity::enablePrediction() {
   if (inputType != InputType::Text) return;
   predictive = true;
@@ -607,6 +667,8 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   if (x < kb.x + LANGUAGE_WIDTH) {
     predictionLanguage =
         language == crossfolio::Language::German ? crossfolio::Language::English : crossfolio::Language::German;
+  } else if (x >= kb.right() - ROTATE_WIDTH) {
+    rotate();
   } else if (crossfolio::isHistoryAction(shown)) {
     if (!text.empty() || cursorMode || (history && !history->entries[0].uses)) return true;
     touchRouter.reset();
@@ -621,7 +683,11 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
     const auto* word = matches.words[i];
     if (!word || renderer.getTextWidth(SMALL_FONT_ID, word) + 2 * STRIP_MARGIN > crossfolio::cellWidth(kb.width))
       return true;
-    insertUtf8(word + matches.typed);
+    const size_t start = text.size() - matches.typed;
+    const std::string completed = crossfolio::completeWord(std::string_view(text).substr(start), word);
+    if (maxLength != 0 && start + completed.size() > maxLength) return true;
+    text.replace(start, std::string::npos, completed);
+    cursorPos = text.size();
   }
   touchRouter.reset();
   requestUpdate();
@@ -656,6 +722,9 @@ void KeyboardEntryActivity::loop() {
 
   if (!cursorMode && interactionsReady) {
     const bool pressedDown = mappedInput.wasScreenTouchDown(tx, ty);
+#if FREEINK_DEVICE_PICCO
+    if (pressedDown) tx = crossfolio::edgeTapX(interactions.publishedData(), interactions.publishedCount(), tx, ty);
+#endif
     int tapX = 0;
     int tapY = 0;
     const bool tapped = mappedInput.wasScreenTapped(tapX, tapY);
@@ -664,12 +733,13 @@ void KeyboardEntryActivity::loop() {
     const bool inContact = mappedInput.isScreenTouchHeld(hx, hy);
 
 #if FREEINK_DEVICE_PICCO
+    if (tapped) tapX = crossfolio::edgeTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY);
     if (predictive && tapped && !symbols && !shifted && gpio.lastTouchHeldMs() < TOUCH_LONG_PRESS_MS) {
       const auto next = shownStrip.load() && cursorPos == text.size()
                             ? crossfolio::predict(text, predictionLanguage.load(), history.get()).next
                             : char{0};
       tapX = crossfolio::letterTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY, next,
-                                    keyboardGap(UITheme::getInstance().getMetrics()));
+                                    PICCO_KEY_GAP);
     }
 #endif
     const fui::TouchHoldRouter::Result result =
@@ -856,8 +926,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title.c_str());
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = inputTop();
   int inputHeight = 0;
 
   std::string displayText = displayTextForCurrentState();
@@ -1043,7 +1112,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
 #if FREEINK_DEVICE_PICCO
   uint32_t strip = 0;
-  if (predictive && !cursorMode && kbRect.y - tipsTop >= STRIP_HEIGHT && kbRect.width > LANGUAGE_WIDTH) {
+  if (predictive && !cursorMode && kbRect.y - tipsTop >= STRIP_HEIGHT && kbRect.width > LANGUAGE_WIDTH + ROTATE_WIDTH) {
     const auto language = predictionLanguage.load();
     const auto matches = !shifted && !symbols && cursorPos == displayText.size()
                              ? crossfolio::predict(displayText, language, history.get())
@@ -1058,11 +1127,19 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     };
     // These are ISO language codes, independent of the UI locale.
     draw(kbRect.x, LANGUAGE_WIDTH, language == crossfolio::Language::German ? "DE" : "EN");
+    const int rotateX = kbRect.right() - ROTATE_WIDTH;
+    renderer.drawLine(rotateX, y + 8, rotateX, y + STRIP_HEIGHT - 8);
+    // The icon shows a page in the shape the next tap leads to.
+    const bool toPortrait = keyboardOrientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
+    const int iconW = toPortrait ? 18 : 28;
+    const int iconH = toPortrait ? 28 : 18;
+    renderer.drawRect(rotateX + (ROTATE_WIDTH - iconW) / 2, y + (STRIP_HEIGHT - iconH) / 2, iconW, iconH, 2, true);
     strip = stripToken(matches, language, y);
     if (displayText.empty() && (!history || history->entries[0].uses)) {
       const int x = kbRect.x + LANGUAGE_WIDTH;
       renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
-      draw(x, kbRect.width - LANGUAGE_WIDTH, clearFailed ? tr(STR_KB_CLEAR_FAILED) : tr(STR_KB_CLEAR_WORDS));
+      draw(x, kbRect.width - LANGUAGE_WIDTH - ROTATE_WIDTH,
+           clearFailed ? tr(STR_KB_CLEAR_FAILED) : tr(STR_KB_CLEAR_WORDS));
       strip |= crossfolio::HISTORY_ACTION;
     } else {
       for (int i = 0; i < 2; ++i) {
@@ -1149,7 +1226,12 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   props.labelText.font = layoutId == fui::KeyboardLayoutId::ArabicAr && !symbols ? fui::GfxRendererTarget::FONT_SMALL
                                                                                  : fui::GfxRendererTarget::FONT_BODY;
   props.altText.font = fui::GfxRendererTarget::FONT_SMALL;
+#if FREEINK_DEVICE_PICCO
+  props.gap = props.rowGap = PICCO_KEY_GAP;
+  props.padding.left = props.padding.right = PICCO_SIDE_PADDING;
+#else
   props.gap = props.rowGap = static_cast<int16_t>(keyboardGap(metrics));
+#endif
   if (urlPanel) props.uniformKeyWidth = false;  // Shortcut rows stretch independently.
   if (!mappedInput.hasTouch()) props.background = fui::Paint::none();
   frame.target().fill(kbRect, props.background);

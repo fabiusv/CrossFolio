@@ -62,6 +62,25 @@ int main() {
   assert(!allowsHistory("/plugins/crossfolio-other/app.bin", "Task title"));
   assert(!allowsHistory("/plugins/crossfolio-todo/app.bin", "Task title\0Password"sv));
 
+  // QWERTY has no umlaut keys, so plain letters must reach those words.
+  const auto accept = [](std::string_view typed) {
+    const auto match = predict(typed, Language::German);
+    assert(match.words[0]);
+    return completeWord(typed, match.words[0]);
+  };
+  assert(accept("ub") == "überweisen" && accept("Ub") == "Überweisen");
+  assert(accept("kundige") == "kündigen" && accept("Kundige") == "Kündigen");
+  assert(accept("gies") == "gießen" && accept("giess") == "gießen");
+  assert(accept("fur") == "für" && accept("ABHO") == "ABHOlen" && accept("Üb") == "Überweisen");
+  assert(!predict("für", Language::German).words[0]);
+  assert(predict("zur", Language::German).next == 'u');
+
+  // The A-L row is narrower than the panel: its margins belong to A and L.
+  const Key margins[] = {{{11, 0, 44}, 'q'}, {{425, 0, 44}, 'p'}, {{34, 40, 44}, 'a'}, {{402, 40, 44}, 'l'}};
+  assert(edgeTapX(margins, 4, 0, 12) == 11 && edgeTapX(margins, 4, 479, 12) == 468);
+  assert(edgeTapX(margins, 4, 5, 50) == 34 && edgeTapX(margins, 4, 460, 50) == 445);
+  assert(edgeTapX(margins, 4, 200, 50) == 200 && edgeTapX(margins, 4, 5, 200) == 5 && edgeTapX(margins, 0, 5, 5) == 5);
+
   constexpr auto german = Language::German;
   constexpr auto english = Language::English;
   History history;

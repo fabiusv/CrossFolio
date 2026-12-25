@@ -10,11 +10,11 @@ FIRMWARE = ROOT / ".pio/build/picco"
 BUILD = ROOT / "applications/crossfolio-todo/build"
 PLUGIN = BUILD / "plugin/crossfolio-todo"
 
-# Portrait, 480 x 800, stock theme. The K/L gap is at x=342..347.
+# Portrait, 480 x 800, stock theme. The K/L gap is at x=400..401.
 ADD, SAVE, SUGGEST = "95,764", "420,750", "148,442"
-GAP, EDGE = "344,630", "339,630"
-ABHO = ["30,630", "260,690", "240,630", "365,568"]
-ABHOLEN = [*ABHO, "366,630", "114,568", "304,690"]
+GAP, EDGE = "401,631", "396,631"
+ABHO = ["56,631", "286,692", "286,631", "401,570"]
+ABHOLEN = [*ABHO, "424,631", "125,570", "332,692"]
 
 
 def taps(*points):
@@ -38,16 +38,16 @@ def steps():
             yield "wait:0.065"
         yield f"touch:{point}:60"
     yield from ["wait:2", "mark:end", "shot:burst"]
-    yield from taps(SAVE, ADD, "450,634", "408,631", "450,570", "390,694")
+    yield from taps(SAVE, ADD, "309,570", "286,692", SUGGEST)
     yield "shot:umlauts"
-    yield from taps(SAVE, ADD, "39,439", "240,630", "114,568", "366,630")
+    yield from taps(SAVE, ADD, "39,439", "286,631", "125,570", "424,631")
     yield "shot:english"
     yield from taps(SUGGEST, SAVE)
     yield from ["shot:saved", "reset", "ready", "shot:reboot"]
     # A new write proves the reboot loaded the prior snapshot into the app.
-    yield from taps(ADD, "30,630", SAVE)
-    pi = ("408,568", "325,568")
-    co = ("178,690", "365,568")
+    yield from taps(ADD, "56,631", SAVE)
+    pi = ("447,570", "355,570")
+    co = ("194,692", "401,570")
     yield from taps(ADD, *pi)
     yield "shot:unknown"
     yield from taps(*co, SAVE, ADD, *pi)
@@ -70,7 +70,7 @@ def steps():
     # would already make the history action reappear on the empty field.
     yield from taps("115,182", "259,203")
     yield "shot:private"
-    yield from taps("72,630", "72,630", "72,630", SAVE, "74,424", ADD)
+    yield from taps("56,631", "56,631", "56,631", SAVE, "74,424", ADD)
     yield "shot:after-note"
     yield from taps(*pi)
     yield "shot:forgotten"
@@ -128,7 +128,7 @@ def main():
     if latest["tasks"][0]["notes"] != "aaa":
         raise ValueError("The private note fixture was not saved")
     actual = [t["title"] for t in latest["tasks"] if t["pending"]]
-    expected = ["pico", "pico", "pico", "a", "hello", "äöüß", "abholen", "abholen", "abhoK", "abhol"]
+    expected = ["pico", "pico", "pico", "a", "hello", "überweisen", "abholen", "abholen", "abhoK", "abhol"]
     if actual != expected:
         raise ValueError(f"Expected {expected} after restart, got {actual}")
     print(f"Verified the saved titles after reboot {actual}")

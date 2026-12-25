@@ -6,13 +6,17 @@ CrossFolio is a downstream CrossPoint fork. Keep the upstream layout and submodu
 
 On Picco, only Todo's **Task title** and **New title** prompts in `/plugins/crossfolio-todo/app.bin` use the shared predictive keyboard. Dessen API 1 has no sensitivity flag. These exact paths and prompts are a convention for trusted packages. Keep prompts in sync with the firmware when changing Todo. Other apps, notes, dates, unknown prompts, URLs and passwords use the ordinary keyboard without reading or updating learned words.
 
-The layout is German QWERTZ with dedicated ä, ö, ü and ß keys. Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Pressing space leaves your word unchanged. Rename and Edit note open empty replacement fields. Back cancels.
+The layout is QWERTY without umlaut keys, so ten wide keys fill each row. Suggestions add the umlauts: plain letters match them, and `ub` offers `überweisen`. A word that is not suggested cannot be typed with an umlaut. Keys have 2-pixel gaps and 10 pixels of side padding on every Picco keyboard. A touch between the outer key and the screen border selects that key. The other fields keep the layout chosen in the settings.
 
-For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters or one umlaut, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls and umlauts stay inactive. The app receives only the entered text.
+Tap the page icon at the right of the strip to rotate the keyboard: portrait, landscape clockwise, landscape counterclockwise. The choice lasts until restart. Todo itself stays in portrait. Landscape hides the number row, so use **?123** for digits. CrossPoint rotates only the reader, and nothing follows the way the device is held.
+
+Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Pressing space leaves your word unchanged. Rename and Edit note open empty replacement fields. Back cancels.
+
+For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls stay inactive. The app receives only the entered text.
 
 ### Keyboard 0.2 and privacy
 
-Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters or one umlaut. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The 416 built-in words remain available offline.
+Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The 416 built-in words remain available offline.
 
 In portrait, open an empty Todo title and tap **Clear learned words** above the keys, then confirm. This clears both languages, including words seen only once. It leaves tasks and the built-in dictionary alone. To check, enter `pico` twice in German, restart, and type `pi`. Check that `pico` is offered, cancel the field, clear history, restart again and repeat. The suggestion should be gone.
 
@@ -20,9 +24,9 @@ The keyboard keeps up to 32 lowercase words, language tags and frequency counts 
 
 ## Device checks before daily use
 
-- In portrait, alternate quick taps with two thumbs while the last character is appearing. Count missing, reversed or doubled keys. Repeat under both default and RoundedRaff themes. Test shift, symbols, long presses, umlauts and backspace.
+- In portrait, alternate quick taps with two thumbs while the last character is appearing. Count missing, reversed or doubled keys. Repeat under both default and RoundedRaff themes. Test shift, symbols, long presses, umlaut suggestions and backspace. Tap Q, P, A, L and the screen border beside them.
 - Hold a second letter during refresh, then swipe away. No stuck dark key should remain. Change the prefix or language during a refresh and immediately touch the old suggestion. A stale selection must never insert the new word.
-- Open the keyboard in each reader orientation. Check strip placement, text wrapping and accurate taps. A keyboard-only rotation switch is deferred.
+- Rotate the Todo keyboard through all three positions. In each one, check strip placement, text wrapping and accurate taps. Save and cancel must both return to Todo in portrait. Also sleep and wake with the keyboard in landscape.
 - Test cancellation, screen overlays, sleep and relaunch. Check that the ordinary Wi-Fi password screen never offers prediction. Compare typing latency, retained ink and missed taps with stock CrossPoint on the same panel.
 
 ## Todo 0.1.0 development build
@@ -58,3 +62,15 @@ The Actions workflow is an inactive template at `applications/ci/crossfolio.yml`
 ## Build status
 
 The Picco development image is for the Picco app partition only. Keep an independent stock-flash backup and recovery path before testing. No device has been flashed or measured. The test binary is built using the picco development profile with serial logging. No production release is implied.
+
+## Work log
+
+Add the newest entry first.
+
+### 2026-12-25: keyboard fixes after the first device check
+
+- The owner tested on a Picco. QWERTZ keys were too narrow, keys near the border often missed, and rotation did nothing.
+- Rotation was never implemented outside the reader. It was not a Picco hardware fault.
+- Changed: QWERTY, thinner gaps, side padding, border touches, umlaut matching and a rotate button.
+- Checked: the keyboard unit test and the Picco firmware build pass. Key positions were computed with the SDK layout code: letter keys grew from 36 to 44 pixels in portrait and are 76 pixels in landscape. Not run: the emulator test, the device checks and the handoff reviews.
+- Next: repeat the device checks above, run the emulator test with its new key positions, and complete the firmware handoff reviews. Automatic checks and real sync are still open.

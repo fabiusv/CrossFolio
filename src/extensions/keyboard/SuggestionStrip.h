@@ -2,7 +2,8 @@
 #include "Prediction.h"
 namespace crossfolio {
 constexpr int STRIP_HEIGHT = 48;
-constexpr int LANGUAGE_WIDTH = 72;
+constexpr int LANGUAGE_WIDTH = 56;
+constexpr int ROTATE_WIDTH = 56;
 constexpr int STRIP_MARGIN = 4;
 inline uint32_t stripToken(const Matches& matches, Language language, int y) {
   // A tap on an old frame must not accept a newly computed completion.
@@ -18,6 +19,6 @@ inline bool isHistoryAction(uint32_t token) { return (token & HISTORY_ACTION) ==
 
 inline int stripTop(uint32_t token) { return token & 1023; }
 inline Language stripLanguage(uint32_t token) { return static_cast<Language>((token >> 15) & 1); }
-inline int cellWidth(int width) { return (width - LANGUAGE_WIDTH) / 2; }
+inline int cellWidth(int width) { return (width - LANGUAGE_WIDTH - ROTATE_WIDTH) / 2; }
 inline bool sameFrame(uint32_t pressed, uint32_t shown) { return shown && pressed == shown; }
 }  // namespace crossfolio
