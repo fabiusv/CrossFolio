@@ -14,7 +14,7 @@
 #include <Memory.h>
 
 #include "ConfirmationActivity.h"
-#include "extensions/keyboard/SuggestionStrip.h"
+#include "extensions/keyboard/Touch.h"
 #endif
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
@@ -34,6 +34,7 @@ constexpr int BUTTON_KEYBOARD_HINT_GAP = 4;
 // Thin gaps leave the width to the keys. The side padding keeps the outer keys
 // off the screen border, where touches are less reliable.
 constexpr int PICCO_KEY_GAP = 2;
+constexpr int PICCO_REACH = 12;  // tuning knob: how far taps land too low
 constexpr int PICCO_SIDE_PADDING = 10;
 #endif
 
@@ -173,6 +174,8 @@ void KeyboardEntryActivity::onEnter() {
     RenderLock lock;
     entryOrientation = renderer.getOrientation();
     renderer.setOrientation(keyboardOrientation);
+    text.reserve(256);  // render() copies the text while typing goes on
+    corrector.begin(text);
   }
 #endif
   shifted = false;
@@ -221,8 +224,8 @@ const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
     return shifted ? URL_SHIFT_LAYOUT : URL_LAYOUT;
   }
 #if FREEINK_DEVICE_PICCO
-  // Digits stay on the symbols layer when there is no height for their own row.
-  const bool numberRow = !landscapeEntry();
+  // Digits stay on the symbols layer: the letters use the height of their row.
+  const bool numberRow = !predictive;
 #else
   constexpr bool numberRow = true;
 #endif
@@ -391,9 +394,19 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       clampSelection();
       return true;
     case fui::QWERTY_KEY_ENTER:
+#if FREEINK_DEVICE_PICCO
+      if (predictive) {
+        applyCorrection();
+        if (cursorPos == text.size()) findCorrection(crossfolio::Corrector::BEFORE_SAVING);
+        applyCorrection();
+      }
+#endif
       onComplete(text);
       return false;
     case fui::QWERTY_KEY_BACKSPACE:
+#if FREEINK_DEVICE_PICCO
+      if (!longPress && undoCorrection()) return true;
+#endif
       if (longPress) {
         text.clear();
         cursorPos = 0;
@@ -411,10 +424,25 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       hintVisible = false;
       const fui::KeyboardLayout& layer = currentLayout();
       // keyboardAltOutputFor covers explicit alts and the letter case-flip.
-      const char* out = longPress ? fui::keyboardAltOutputFor(layer, value) : nullptr;
-      if (!out) out = fui::keyboardOutputFor(layer, value);
+      int16_t key = value;
+#if FREEINK_DEVICE_PICCO
+      const auto* shown = shownLayout.load();
+      if (shown && !fui::keyboardOutputFor(layer, key)) {
+        const auto* now = crossfolio::keyInLayer(*shown, layer, key);
+        if (now) key = now->value;
+      }
+#endif
+      const char* out = longPress ? fui::keyboardAltOutputFor(layer, key) : nullptr;
+      if (!out) out = fui::keyboardOutputFor(layer, key);
       if (!out) return false;
+#if FREEINK_DEVICE_PICCO
+      if (autoSpace && cursorPos == text.size() && strchr(" .,!?:;", *out)) backspaceUtf8();
+      autoSpace = false;
+#endif
       insertUtf8(out);
+#if FREEINK_DEVICE_PICCO
+      if (*out == ' ' && predictive && cursorPos == text.size()) checkWords = true;
+#endif
       if (shifted && !symbols) {
         shifted = false;  // shift auto-releases after one character
         clampSelection();
@@ -589,13 +617,20 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   }
 }
 
+int KeyboardEntryActivity::heightRows() const {
+#if FREEINK_DEVICE_PICCO
+  // Four taller rows fill the height of five, on every layer.
+  if (predictive && !landscapeEntry()) return 5;
+#endif
+  return currentLayout().rowCount;
+}
+
 fui::Rect KeyboardEntryActivity::keyboardRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);  // clear the bezel on rounded panels
   const int pageHeight = renderer.getScreenHeight();
-  const int rows = currentLayout().rowCount;
   const bool hasTouch = mappedInput.hasTouch();
-  const int height = keyboardKeysHeight(metrics, rows, hasTouch);
+  const int height = keyboardKeysHeight(metrics, heightRows(), hasTouch);
   const int hintGap = hasTouch ? metrics.verticalSpacing - metrics.keyboardVerticalOffset : BUTTON_KEYBOARD_HINT_GAP;
   const int y = pageHeight - metrics.buttonHintsHeight - height - hintGap;
   return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(y), static_cast<int16_t>(content.width),
@@ -628,9 +663,11 @@ void KeyboardEntryActivity::rotate() {
   clampSelection();
 }
 
-void KeyboardEntryActivity::enablePrediction() {
-  if (inputType != InputType::Text) return;
+void KeyboardEntryActivity::enablePrediction(const crossfolio::Profile& wanted) {
+  if (inputType != InputType::Text || !wanted.enabled) return;
   predictive = true;
+  profile = wanted;
+  if (!profile.learn) return;
   history = makeUniqueNoThrow<crossfolio::History>();
   if (history && !history->load()) history.reset();
 }
@@ -655,6 +692,74 @@ void KeyboardEntryActivity::confirmClearHistory() {
   });
 }
 
+// Runs on the render task, or in loop() for the last word at OK.
+void KeyboardEntryActivity::findCorrection(const int caution) {
+  if (checked) return;
+  checkedFrom = text;
+  const auto started = millis();
+  const auto language = predictionLanguage.load();
+  const auto& model = crossfolio::modelFor(language);
+  const auto vocabulary = crossfolio::vocabularyFor(profile, model, history.get(), language);
+  {
+    std::lock_guard<std::mutex> lock(correctorLock);
+    checkedTo = corrector.finish(model, checkedFrom, vocabulary, caution);
+  }
+  LOG_DBG("KBD", "Word check: %lu ms", millis() - started);
+  if (checkedTo != checkedFrom) checked = true;
+}
+
+void KeyboardEntryActivity::applyCorrection() {
+  if (!checked) return;
+  // More may have been typed since. If the checked part changed, drop the result.
+  const size_t rest = checkedFrom.size();
+  const bool fits = maxLength == 0 || text.size() - rest + checkedTo.size() <= maxLength;
+  if (text.starts_with(checkedFrom) && cursorPos >= rest && fits) {
+    text.replace(0, rest, checkedTo);
+    cursorPos += checkedTo.size() - rest;
+    undoText = checkedFrom;
+    correctedText = checkedTo;
+  }
+  const bool late = checkedLate.exchange(false);
+  checked = false;
+  if (late) requestUpdate();
+}
+
+bool KeyboardEntryActivity::undoCorrection() {
+  if (undoText.empty() || text != correctedText || cursorPos != text.size()) return false;
+  text = undoText;
+  cursorPos = text.size();
+  undoText.clear();
+  std::lock_guard<std::mutex> lock(correctorLock);
+  corrector.begin(text);
+  return true;
+}
+
+// Swipes that start on the keys: up is Shift, left deletes a letter, and left
+// across half the keyboard deletes a word.
+bool KeyboardEntryActivity::handleSwipe() {
+  if (cursorMode || !interactionsReady) return false;
+  int x = 0;
+  int y = 0;
+  int endX = 0;
+  const auto direction = mappedInput.wasSwipe(&x, &y, &endX);
+  const auto kb = keyboardRect();
+  if (y < kb.y || (direction != MappedInputManager::SwipeDir::Up && direction != MappedInputManager::SwipeDir::Left))
+    return false;
+  touchRouter.reset();
+  if (direction == MappedInputManager::SwipeDir::Up) {
+    if (symbols || urlPanel) return true;
+    activateValue(fui::QWERTY_KEY_SHIFT, false);
+  } else if (x - endX < kb.width / 2) {
+    activateValue(fui::QWERTY_KEY_BACKSPACE, false);
+  } else {
+    while (cursorPos && text[cursorPos - 1] == ' ') backspaceUtf8();
+    while (cursorPos && text[cursorPos - 1] != ' ') backspaceUtf8();
+  }
+  haptic_feedback::touchAction();
+  requestUpdate();
+  return true;
+}
+
 bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   const uint32_t shown = shownStrip.load();
   const int top = crossfolio::stripTop(shown);
@@ -664,9 +769,12 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   if (top + STRIP_HEIGHT != kb.y || x < kb.x || x >= kb.right()) return false;
   const auto language = predictionLanguage.load();
   if (crossfolio::stripLanguage(shown) != language) return true;
+  const auto& strip = strips[crossfolio::stripFrame(shown) & 1];
   if (x < kb.x + LANGUAGE_WIDTH) {
     predictionLanguage =
         language == crossfolio::Language::German ? crossfolio::Language::English : crossfolio::Language::German;
+    std::lock_guard<std::mutex> lock(correctorLock);
+    corrector.languageChanged();
   } else if (x >= kb.right() - ROTATE_WIDTH) {
     rotate();
   } else if (crossfolio::isHistoryAction(shown)) {
@@ -677,16 +785,21 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
     return true;
   } else {
     if (cursorPos != text.size() || symbols || shifted || cursorMode) return true;
-    const auto matches = crossfolio::predict(text, language, history.get());
-    if (stripToken(matches, language, top) != shown) return true;
+    if (strip.text != std::hash<std::string>{}(text)) return true;
     const int i = x < kb.x + LANGUAGE_WIDTH + crossfolio::cellWidth(kb.width) ? 0 : 1;
-    const auto* word = matches.words[i];
-    if (!word || renderer.getTextWidth(SMALL_FONT_ID, word) + 2 * STRIP_MARGIN > crossfolio::cellWidth(kb.width))
+    const std::string word = strip.words[i].data();
+    if (word.empty() ||
+        renderer.getTextWidth(SMALL_FONT_ID, word.c_str()) + 2 * STRIP_MARGIN > crossfolio::cellWidth(kb.width))
       return true;
-    const size_t start = text.size() - matches.typed;
-    const std::string completed = crossfolio::completeWord(std::string_view(text).substr(start), word);
-    if (maxLength != 0 && start + completed.size() > maxLength) return true;
-    text.replace(start, std::string::npos, completed);
+    const size_t start = crossfolio::Corrector::wordStart(text);
+    if (maxLength != 0 && start + word.size() + 1 > maxLength) return true;
+    text.replace(start, std::string::npos, word);
+    {
+      std::lock_guard<std::mutex> lock(correctorLock);
+      corrector.fixLast(text);
+    }
+    text += ' ';
+    autoSpace = true;
     cursorPos = text.size();
   }
   touchRouter.reset();
@@ -700,8 +813,10 @@ void KeyboardEntryActivity::loop() {
   int ty = 0;
 
 #if FREEINK_DEVICE_PICCO
+  applyCorrection();
   if (predictive && mappedInput.wasScreenTouchPressed(tx, ty)) pressedStrip = shownStrip.load();
   if (predictive && mappedInput.wasScreenTapped(tx, ty) && tapPrediction(tx, ty)) return;
+  if (handleSwipe()) return;
 #endif
   size_t touchedCursorPos = 0;
   if (mappedInput.wasScreenTapped(tx, ty) && cursorPositionFromPoint(tx, ty, touchedCursorPos)) {
@@ -723,7 +838,9 @@ void KeyboardEntryActivity::loop() {
   if (!cursorMode && interactionsReady) {
     const bool pressedDown = mappedInput.wasScreenTouchDown(tx, ty);
 #if FREEINK_DEVICE_PICCO
-    if (pressedDown) tx = crossfolio::edgeTapX(interactions.publishedData(), interactions.publishedCount(), tx, ty);
+    if (pressedDown)
+      crossfolio::snapToKey(interactions.publishedData(), interactions.publishedCount(), PICCO_KEY_GAP, PICCO_REACH, tx,
+                            ty);
 #endif
     int tapX = 0;
     int tapY = 0;
@@ -733,14 +850,9 @@ void KeyboardEntryActivity::loop() {
     const bool inContact = mappedInput.isScreenTouchHeld(hx, hy);
 
 #if FREEINK_DEVICE_PICCO
-    if (tapped) tapX = crossfolio::edgeTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY);
-    if (predictive && tapped && !symbols && !shifted && gpio.lastTouchHeldMs() < TOUCH_LONG_PRESS_MS) {
-      const auto next = shownStrip.load() && cursorPos == text.size()
-                            ? crossfolio::predict(text, predictionLanguage.load(), history.get()).next
-                            : char{0};
-      tapX = crossfolio::letterTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY, next,
-                                    PICCO_KEY_GAP);
-    }
+    if (tapped)
+      crossfolio::snapToKey(interactions.publishedData(), interactions.publishedCount(), PICCO_KEY_GAP, PICCO_REACH,
+                            tapX, tapY);
 #endif
     const fui::TouchHoldRouter::Result result =
         touchRouter.update(interactions, pressedDown, static_cast<int16_t>(tx), static_cast<int16_t>(ty), tapped,
@@ -917,6 +1029,16 @@ void KeyboardEntryActivity::loop() {
 }
 
 void KeyboardEntryActivity::render(RenderLock&&) {
+#if FREEINK_DEVICE_PICCO
+  if (checkWords.exchange(false)) {
+    vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);
+    findCorrection();
+    // Let loop() apply it, so that this frame already shows the corrected text.
+    for (int i = 0; checked && i < 40; ++i) delay(1);
+    if (checked) checkedLate = true;
+    vTaskPrioritySet(nullptr, 1);
+  }
+#endif
   renderer.clearScreen();
 
   const auto pageWidth = renderer.getScreenWidth();
@@ -1096,7 +1218,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   }
 
   const fui::Rect kbRect = keyboardRect();
-  const int keysHeight = keyboardKeysHeight(metrics, currentLayout().rowCount, mappedInput.hasTouch());
+  const int keysHeight = keyboardKeysHeight(metrics, heightRows(), mappedInput.hasTouch());
   const fui::Rect keysRect{kbRect.x, static_cast<int16_t>(kbRect.y + (kbRect.height - keysHeight) / 2), kbRect.width,
                            static_cast<int16_t>(keysHeight)};
 
@@ -1114,9 +1236,18 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   uint32_t strip = 0;
   if (predictive && !cursorMode && kbRect.y - tipsTop >= STRIP_HEIGHT && kbRect.width > LANGUAGE_WIDTH + ROTATE_WIDTH) {
     const auto language = predictionLanguage.load();
-    const auto matches = !shifted && !symbols && cursorPos == displayText.size()
-                             ? crossfolio::predict(displayText, language, history.get())
-                             : crossfolio::Matches{};
+    // Frame numbers start at 1, so a token is never 0.
+    auto& next = strips[++stripFrames & 1];
+    next = {};
+    next.text = std::hash<std::string>{}(displayText);
+    if (!shifted && !symbols && cursorPos == displayText.size()) {
+      vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);
+      const auto found = crossfolio::Corrector::suggest(
+          crossfolio::modelFor(language), displayText,
+          crossfolio::vocabularyFor(profile, crossfolio::modelFor(language), history.get(), language));
+      vTaskPrioritySet(nullptr, 1);
+      for (size_t i = 0; i < found.size(); ++i) found[i].copy(next.words[i].data(), next.words[i].size() - 1);
+    }
     const int y = kbRect.y - STRIP_HEIGHT;
     const int cellWidth = crossfolio::cellWidth(kbRect.width);
     const auto draw = [&](int x, int width, const char* label) {
@@ -1134,8 +1265,8 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     const int iconW = toPortrait ? 18 : 28;
     const int iconH = toPortrait ? 28 : 18;
     renderer.drawRect(rotateX + (ROTATE_WIDTH - iconW) / 2, y + (STRIP_HEIGHT - iconH) / 2, iconW, iconH, 2, true);
-    strip = stripToken(matches, language, y);
-    if (displayText.empty() && (!history || history->entries[0].uses)) {
+    strip = crossfolio::stripToken(stripFrames, language, y);
+    if (profile.learn && displayText.empty() && (!history || history->entries[0].uses)) {
       const int x = kbRect.x + LANGUAGE_WIDTH;
       renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
       draw(x, kbRect.width - LANGUAGE_WIDTH - ROTATE_WIDTH,
@@ -1145,7 +1276,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
       for (int i = 0; i < 2; ++i) {
         const int x = kbRect.x + LANGUAGE_WIDTH + i * cellWidth;
         renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
-        draw(x, cellWidth, matches.words[i]);
+        draw(x, cellWidth, next.words[i].data());
       }
     }
   } else
@@ -1240,6 +1371,9 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   props.bottomHitOverflow = static_cast<int16_t>(std::max(0, bottomEdge - keysRect.bottom()));
   fui::keyboard(frame, keysRect, props);
   interactions.publish();
+#if FREEINK_DEVICE_PICCO
+  shownLayout = &layout;
+#endif
   interactionsReady = true;
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
@@ -1255,6 +1389,9 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
 void KeyboardEntryActivity::onComplete(std::string text) {
 #if FREEINK_DEVICE_PICCO
+  if (predictive) {
+    while (!text.empty() && text.back() == ' ') text.pop_back();
+  }
   if (history) {
     RenderLock lock;
     if (history->learn(text, predictionLanguage.load()) && !history->save()) {

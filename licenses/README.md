@@ -47,6 +47,7 @@ The `scripts/` directory contains CrossPoint's changes to those dependencies.
 | Copied utilities, browser code, and Unicode data | `borrowed-code.txt`. |
 | Built-in fonts and SD card fonts | `fonts.txt`. |
 | Hyphenation data | `hyphenation.txt`. |
+| Keyboard language models (Picco) | `keyboard-models.txt`. |
 | Lucide and Feather icons | `freeink-sdk/libs/assets/Icons/lucide/LICENSE`. |
 
 The release file includes the notices from the installed dependency versions.

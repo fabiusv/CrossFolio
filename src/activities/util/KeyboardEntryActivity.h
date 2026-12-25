@@ -4,13 +4,14 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <utility>
 
 #include "activities/Activity.h"
 #include "util/ButtonNavigator.h"
 #if FREEINK_DEVICE_PICCO
-#include "extensions/keyboard/History.h"
+#include "extensions/keyboard/SuggestionStrip.h"
 #endif
 
 enum class InputType { Text, Password, Url };
@@ -31,7 +32,11 @@ class KeyboardEntryActivity : public Activity {
         inputType(inputType) {}
 
 #if FREEINK_DEVICE_PICCO
-  void enablePrediction();
+  // Suggestions and correction. Leave it off for credentials, addresses and codes:
+  // several of those screens also use InputType::Text.
+  void enablePrediction(const crossfolio::Profile& profile = {});
+  // A swipe up from the bottom row is the caps gesture here, not Home.
+  bool handleHomeGesture() override { return handleSwipe(); }
 #endif
   void onEnter() override;
   void onExit() override;
@@ -46,13 +51,34 @@ class KeyboardEntryActivity : public Activity {
   InputType inputType;
   bool passwordVisible = false;
   int inputTop() const;
+  int heightRows() const;
 #if FREEINK_DEVICE_PICCO
   bool predictive = false;
+  crossfolio::Profile profile;
   std::unique_ptr<crossfolio::History> history;
   bool clearFailed = false;
   void confirmClearHistory();
   std::atomic<uint32_t> shownStrip{0};
+  std::atomic<const freeink::ui::KeyboardLayout*> shownLayout{nullptr};  // matches the published keys
   uint32_t pressedStrip = 0;
+  uint32_t stripFrames = 0;
+  crossfolio::Strip strips[2];  // the shown one and the one render() prepares
+  crossfolio::Corrector corrector;
+  std::string undoText;       // text before the last correction
+  std::string correctedText;  // and after it
+  bool autoSpace = false;     // the last space came with a suggestion
+  // Touch must never wait for the language model: it would lose taps. So render()
+  // checks the words at the lowest priority, and loop() puts the result into the text.
+  std::mutex correctorLock;
+  std::atomic<bool> checkWords{false};
+  std::atomic<bool> checked{false};      // checkedFrom and checkedTo are ready for loop()
+  std::atomic<bool> checkedLate{false};  // the frame went out without them
+  std::string checkedFrom;
+  std::string checkedTo;
+  void findCorrection(int caution = 0);
+  void applyCorrection();
+  bool undoCorrection();
+  bool handleSwipe();
   bool tapPrediction(int x, int y);
   GfxRenderer::Orientation entryOrientation = GfxRenderer::Orientation::Portrait;
   bool landscapeEntry() const;

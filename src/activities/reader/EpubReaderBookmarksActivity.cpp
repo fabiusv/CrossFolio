@@ -161,6 +161,9 @@ void EpubReaderBookmarksActivity::startRename() {
     LOG_ERR("EPB", "OOM: bookmark rename keyboard");
     return;
   }
+#if FREEINK_DEVICE_PICCO
+  keyboard->enablePrediction();
+#endif
   startActivityForResult(std::move(keyboard), [this, renameIndex](const ActivityResult& result) {
     if (result.isCancelled || renameIndex < 0 || renameIndex >= listCount()) {
       return;

@@ -1,22 +1,28 @@
 # CrossFolio for BOOX Picco
 
-CrossFolio is a downstream CrossPoint fork. Keep the upstream layout and submodule pins. Work on the local picco branch. Fetch upstream/develop for compatibility checks. Only the owner publishes changes or contributes upstream.
+CrossFolio is a downstream CrossPoint fork. Keep the upstream layout. Keep the upstream submodule pins, except `freeink-sdk`: it is three commits ahead at `0a463016` for the Picco tap accuracy fix. Return to the upstream pin once it contains that commit. Work on the local picco branch. Fetch upstream/develop for compatibility checks. Only the owner publishes changes or contributes upstream.
 
 ## Keyboard
 
-On Picco, only Todo's **Task title** and **New title** prompts in `/plugins/crossfolio-todo/app.bin` use the shared predictive keyboard. Dessen API 1 has no sensitivity flag. These exact paths and prompts are a convention for trusted packages. Keep prompts in sync with the firmware when changing Todo. Other apps, notes, dates, unknown prompts, URLs and passwords use the ordinary keyboard without reading or updating learned words.
+On Picco, every Dessen app and the bookmark names share one predictive keyboard. `profileFor()` in `src/extensions/keyboard/Corrector.h` sets the weights per app: Todo titles favour task words and learn from saved titles, other apps get the general profile. Dessen API 1 has no sensitivity flag, so prompts that mention a password, user, address, code or date get the ordinary keyboard. Native settings and search screens also keep it, because several password screens use plain text fields. Give a new app's credential prompt such a name.
 
-The layout is QWERTY without umlaut keys, so ten wide keys fill each row. Suggestions add the umlauts: plain letters match them, and `ub` offers `überweisen`. A word that is not suggested cannot be typed with an umlaut. Keys have 2-pixel gaps and 10 pixels of side padding on every Picco keyboard. A touch between the outer key and the screen border selects that key. The other fields keep the layout chosen in the settings.
+The layout is QWERTY without umlaut keys, so ten wide keys fill each row. There is no number row: four taller rows use its height. Tap **?123** for digits. Suggestions and correction add the umlauts. Keys have 2-pixel gaps and 10 pixels of side padding on every Picco keyboard. A touch in a gap or beside the outer keys selects the nearest key. Touches are matched against the keys on the panel, so quick taps after shift or **?123** go to the key at the same position in the new layer. The other fields keep the layout chosen in the settings.
 
-Tap the page icon at the right of the strip to rotate the keyboard: portrait, landscape clockwise, landscape counterclockwise. The choice lasts until restart. Todo itself stays in portrait. Landscape hides the number row, so use **?123** for digits. CrossPoint rotates only the reader, and nothing follows the way the device is held.
+Tap the page icon at the right of the strip to rotate the keyboard: portrait, landscape clockwise, landscape counterclockwise. The choice lasts until restart. Todo itself stays in portrait. CrossPoint rotates only the reader, and nothing follows the way the device is held.
 
-Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Pressing space leaves your word unchanged. Rename and Edit note open empty replacement fields. Back cancels.
+Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Rename and Edit note open empty replacement fields. Back cancels.
 
-For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls stay inactive. The app receives only the entered text.
+**Correction.** A space or **OK** checks the last six words. OK is more careful with the last word, because nobody sees the change before it is saved. The keyboard weighs the touched keys against about 50,000 words per language and the two words before each one, so several wrong letters are fine and a later word can still repair an earlier one. Deleting right after a correction brings back what was typed, and that text is then left alone. Correct words, codes, web addresses and joined German words stay. Tapping a suggestion adds a space.
+
+**Swipes.** On every Picco keyboard, a swipe up is Shift. A short swipe left deletes a letter, and one across half the keyboard deletes a word. The keys still work. A swipe up from the bottom row does not go Home here.
+
+**Hit areas.** Taps in a gap go to the nearest key. Slips on the device landed one row too low far more often than too high, so the first 12 pixels of a row belong to the row above (`PICCO_REACH`).
+
+**Language data.** `build_model.py` in `src/extensions/keyboard` makes `de.bin` and `en.bin` and lists its inputs. Sources and licenses are in `licenses/keyboard-models.txt`. Both files stay in memory-mapped flash.
 
 ### Keyboard 0.2 and privacy
 
-Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The 416 built-in words remain available offline.
+Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The built-in words remain available offline.
 
 In portrait, open an empty Todo title and tap **Clear learned words** above the keys, then confirm. This clears both languages, including words seen only once. It leaves tasks and the built-in dictionary alone. To check, enter `pico` twice in German, restart, and type `pi`. Check that `pico` is offered, cancel the field, clear history, restart again and repeat. The suggestion should be gone.
 
@@ -66,6 +72,19 @@ The Picco development image is for the Picco app partition only. Keep an indepen
 ## Work log
 
 Add the newest entry first.
+
+### 2026-12-25: sentence correction and swipes
+
+- Changed: the 416-word prefix list became a language model with typo correction, sentence context, undo, swipes and app profiles.
+- Checked on unseen sentences with simulated slips: about half of the words wrong before, 8 to 9 in 100 after. Correct input: under 1 word in 100 changed by mistake. Real names the dictionary lacks: 9 (German) to 16 (English) in 100 changed; before tuning it was about 80.
+- Checked on the Picco with injected taps at 69 ms per key: none refused, the main loop answered within 15 ms, a word check took 50 to 230 ms in the background.
+- Checked in the emulator: swipes, undo, learning, restart. Not checked: real fingers.
+
+### 2026-12-25: taps lost while typing quickly
+
+- Reproduced in the emulator with one finger: `Hallo Welt Tag Milch Brot` was saved as `Hllo Et A Mlch Bot`. After a capital, the panel still showed uppercase keys until its refresh ended. Taps in that window were looked up in the lowercase layer and dropped.
+- Changed: taps resolve by key position across layers, gaps select the nearest key, no number row on the Todo keyboard, and the SDK's newer Picco touch driver.
+- The earlier emulator failure for a hold between K and L was a wrong test coordinate, not a firmware fault.
 
 ### 2026-12-25: keyboard fixes after the first device check
 

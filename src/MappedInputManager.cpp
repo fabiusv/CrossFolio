@@ -376,7 +376,7 @@ bool MappedInputManager::decodeSwipe(int& sx, int& sy, int& ex, int& ey) const {
   return true;
 }
 
-MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int* startX, int* startY) const {
+MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int* startX, int* startY, int* endX) const {
   int sx = 0;
   int sy = 0;
   int ex = 0;
@@ -384,6 +384,7 @@ MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int* startX, int* star
   if (!decodeSwipe(sx, sy, ex, ey)) return SwipeDir::None;
   if (startX) *startX = sx;
   if (startY) *startY = sy;
+  if (endX) *endX = ex;
   switch (fui::swipeDirection(sx, sy, ex, ey)) {
     case fui::SwipeDir::Left:
       return SwipeDir::Left;

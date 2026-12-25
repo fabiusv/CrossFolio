@@ -157,7 +157,7 @@ void DessenAppActivity::openKeyboard() {
     return;
   }
 #if FREEINK_DEVICE_PICCO
-  if (crossfolio::allowsHistory(appPath, services->keyboardPrompt())) kbd->enablePrediction();
+  kbd->enablePrediction(crossfolio::profileFor(appPath, services->keyboardPrompt()));
 #endif
   startActivityForResult(std::move(kbd), [this](const ActivityResult& result) {
     RenderLock lock;

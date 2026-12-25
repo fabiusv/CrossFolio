@@ -1,0 +1,18 @@
+Keyboard language models: sources, licenses and changes
+
+These notices apply to src/extensions/keyboard/de.bin and en.bin.
+They hold word frequencies, word sequence frequencies and letter frequencies derived from the sources below.
+src/extensions/keyboard/build_model.py makes them and records every change to the data.
+
+FrequencyWords, 2018 lists de_50k.txt and en_50k.txt, by Hermit Dave
+Source: https://github.com/hermitdave/FrequencyWords
+License of the lists: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+The lists come from OpenSubtitles2018, http://opus.nlpl.eu/OpenSubtitles2018.php
+
+Tatoeba, German and English sentences, exported 19 December 2026, by the contributors to Tatoeba
+Source: https://tatoeba.org and https://downloads.tatoeba.org/exports/per_language/
+License: Creative Commons Attribution 2.0 France
+https://creativecommons.org/licenses/by/2.0/fr/
+
+The derived files de.bin and en.bin are available under Creative Commons Attribution-ShareAlike 4.0 International.
