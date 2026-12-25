@@ -66,6 +66,17 @@ int main() {
   assert(corrector.finish(de, "tge kaufrn milvh ", tasks) == "tge kaufrn Milch ");
   corrector.begin("tge kaufrn milvh ");
   assert(corrector.finish(de, "tge kaufrn milvh ", tasks) == "tge kaufrn milvh ");
+  // Editing before protected words keeps their protection.
+  corrector.begin("kauf tge milvh ");
+  assert(corrector.finish(de, "tge milvh ", tasks) == "tge milvh ");
+  assert(corrector.finish(de, "und noch tge milvh ", tasks).ends_with(" tge milvh "));
+  // Words already checked are protected too once they are restored or chosen.
+  Corrector chosen;
+  chosen.finish(de, "milvh ", tasks);
+  chosen.begin("milvh ");
+  assert(chosen.finish(de, "milvh und brot ", tasks).starts_with("milvh "));
+  for (const auto& w : (chosen.fixLast("Milch und brpt"), chosen.words)) assert(!w.fixed || w.candidates.empty());
+  assert(chosen.finish(de, "Milch und brpt kaufen ", tasks) == "Milch und brpt kaufen ");
   // Switching the language judges what was typed again.
   Corrector switched;
   const auto wrong = switched.finish(de, "tge ", tasks);
@@ -80,6 +91,9 @@ int main() {
   assert(Corrector::suggest(de, "Geld uberw", tasks)[1] == "überweisen" && first(en, "see you tomo") == "tomorrow");
   assert(!first(en, "I would like to ").empty());
   assert(first(de, "zumb", {"zumba"}) == "zumba");
+  assert(Corrector::accept("bitte abjol", "abholen") == "bitte abholen" && Corrector::accept("", "Ich") == "Ich");
+  assert(Corrector::accept("Hallo,", "und") == "Hallo, und" && Corrector::accept("Fertig. ", "Ich") == "Fertig. Ich");
+  assert(Corrector::accept("Fertig.", "Ich") == "Fertig. Ich" && Corrector::accept("(", "und") == "(und");
   assert(Corrector::wordStart("für Müll") == 5 && Corrector::wordStart("ab ") == 3);
 
   const auto frame = stripToken(1, Language::German, 350);
@@ -98,12 +112,13 @@ int main() {
   // Every app gets the keyboard, but only Todo titles are learned, and nothing touches credentials.
   constexpr std::string_view todo = "/plugins/crossfolio-todo/app.bin", other = "/plugins/other/app.bin";
   assert(profileFor(todo, "Task title").tasks && profileFor(todo, "Task title").learn);
-  for (auto field : {"Replace note", "Task title", "Shopping list", "Notiz", "Keynote"}) {
+  for (auto field : {"Replace note", "Task title", "Shopping list", "Notiz", "Keynote", "Updates"}) {
     const auto profile = profileFor(other, field);
     assert(profile.enabled && !profile.tasks && !profile.learn);
   }
   for (auto field : {"Password", "Passwort", "Wi-Fi name", "Server URL", "User", "Benutzername", "E-Mail", "PIN",
-                     "API key", "Due (YYYY-MM-DD)"})
+                     "API key", "Due (YYYY-MM-DD)", "Address", "IP-Adresse", "Due date", "Geburtsdatum", "Nutzername",
+                     "Netzwerkpasswort", "Zugangscode", "Kontonummer"})
     assert(!profileFor(other, field).enabled);
 
   // Every touch on the keyboard reaches a key: side margins and the gaps between rows and keys.

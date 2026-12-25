@@ -36,7 +36,9 @@ class KeyboardEntryActivity : public Activity {
   // several of those screens also use InputType::Text.
   void enablePrediction(const crossfolio::Profile& profile = {});
   // A swipe up from the bottom row is the caps gesture here, not Home.
-  bool handleHomeGesture() override { return handleSwipe(); }
+  bool handleHomeGesture() override {
+    return handleSwipe() || (!interactionsReady && mappedInput.wasSwipe() != MappedInputManager::SwipeDir::None);
+  }
 #endif
   void onEnter() override;
   void onExit() override;
@@ -71,8 +73,9 @@ class KeyboardEntryActivity : public Activity {
   // checks the words at the lowest priority, and loop() puts the result into the text.
   std::mutex correctorLock;
   std::atomic<bool> checkWords{false};
-  std::atomic<bool> checked{false};      // checkedFrom and checkedTo are ready for loop()
-  std::atomic<bool> checkedLate{false};  // the frame went out without them
+  crossfolio::Language checkedLanguage{};  // of the last check, under correctorLock
+  std::atomic<bool> checked{false};        // checkedFrom and checkedTo are ready for loop()
+  std::atomic<bool> checkedLate{false};    // the frame went out without them
   std::string checkedFrom;
   std::string checkedTo;
   void findCorrection(int caution = 0);

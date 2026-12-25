@@ -26,13 +26,15 @@ inline Profile profileFor(std::string_view app, std::string_view prompt) {
   std::string text(prompt);
   for (auto& c : text) c = foldLetter(static_cast<uint8_t>(c));
   const auto letter = [&](size_t i) { return i < text.size() && text[i] >= 'a' && text[i] <= 'z'; };
-  // Short words must stand alone: a shopping list is not a PIN.
+  // Up to four letters must stand alone: a shopping list is not a PIN.
   for (const std::string_view word :
-       {"pass", "password", "passwort", "passcode", "passphrase", "kennwort", "pin",   "key",  "token", "secret",
-        "code", "user",     "username", "benutzer", "login",      "mail",     "email", "url",  "http",  "server",
-        "host", "hostname", "ssid",     "wi-fi",    "wifi",       "wlan",     "yyyy",  "jjjj", "hh"})
+       {"pass",    "password", "passwort", "passcode", "passphrase",  "kennwort", "pin",      "pincode",
+        "key",     "token",    "secret",   "code",     "zugangscode", "user",     "username", "nutzer",
+        "login",   "account",  "konto",    "iban",     "mail",        "email",    "url",      "http",
+        "server",  "host",     "hostname", "ssid",     "wi-fi",       "wifi",     "wlan",     "address",
+        "adresse", "date",     "datum",    "yyyy",     "jjjj",        "hh"})
     for (size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
-      if (!(at && letter(at - 1)) && (word.size() > 4 || !letter(at + word.size()))) return {.enabled = false};
+      if (word.size() > 4 || (!(at && letter(at - 1)) && !letter(at + word.size()))) return {.enabled = false};
   const bool task = allowsHistory(app, prompt);
   return {.tasks = task, .learn = task};
 }
@@ -80,13 +82,13 @@ class Corrector {
   // Text that is already there, such as a saved title or an undone correction, stays as it is.
   void begin(std::string_view text) {
     sync(text);
-    for (auto& w : words) w.fixed = true;
+    for (auto& w : words) fix(w);
   }
 
   // The last word of `text` came from a suggestion or was restored: leave it alone.
   void fixLast(std::string_view text) {
     sync(text);
-    if (!words.empty()) words.back().fixed = true;
+    if (!words.empty()) fix(words.back());
   }
 
   // Another language: judge the recent words again, from what was typed.
@@ -151,6 +153,15 @@ class Corrector {
     return start;
   }
 
+  // `text` after tapping the suggestion `word`.
+  static std::string accept(std::string text, std::string_view word) {
+    const size_t start = wordStart(text);
+    const bool glued =
+        start && start == text.size() && std::string_view(".,!?:;").find(text.back()) != std::string_view::npos;
+    text.replace(start, std::string::npos, glued ? " " : "");
+    return text.append(word);
+  }
+
   // Up to two words to offer after `text`, in UTF-8. They replace it from wordStart().
   static std::vector<std::string> suggest(const Model& model, std::string_view text, const Vocabulary& vocabulary) {
     std::vector<std::string> out;
@@ -186,6 +197,11 @@ class Corrector {
   std::vector<Word> words;
 
  private:
+  static void fix(Word& w) {
+    w.fixed = true;
+    w.searched = false;  // drop what an earlier check would replace it with
+    w.candidates.clear();
+  }
   struct Path {
     int cost = 0;
     Model::Context context;
@@ -242,14 +258,15 @@ class Corrector {
     return false;
   }
 
-  // Match the words in the text with the known ones, from the left.
+  // Match the words in the text with the known ones, from both ends: an edit in the
+  // middle must not touch what is known about the words around it.
   bool sync(std::string_view text) {
     std::string latin;
     if (!toLatin(text, latin)) return false;
     starts.clear();
     opens.clear();
     endsSentence = true;
-    size_t count = 0;
+    std::vector<std::string> found;
     for (size_t i = 0; i < latin.size();) {
       const auto c = static_cast<uint8_t>(latin[i]);
       if (!inWord(c)) {
@@ -263,19 +280,20 @@ class Corrector {
              (inWord(static_cast<uint8_t>(latin[end])) ||
               (latin[end] == '.' && end + 1 < latin.size() && inWord(static_cast<uint8_t>(latin[end + 1])))))
         ++end;
-      const auto word = latin.substr(i, end - i);
-      if (count == words.size()) words.push_back({});
-      if (words[count].shown != word) {
-        words[count] = {};
-        words[count].typed = words[count].shown = word;
-      }
+      found.push_back(latin.substr(i, end - i));
       starts.push_back(i);
       opens.push_back(endsSentence);
       endsSentence = false;
-      ++count;
       i = end;
     }
-    words.resize(count);
+    const size_t shorter = std::min(found.size(), words.size());
+    size_t head = 0;
+    while (head < shorter && words[head].shown == found[head]) ++head;
+    size_t tail = 0;
+    while (tail < shorter - head && words[words.size() - 1 - tail].shown == found[found.size() - 1 - tail]) ++tail;
+    words.erase(words.begin() + head, words.end() - tail);
+    words.insert(words.begin() + head, found.size() - head - tail, Word{});
+    for (size_t i = head; i < found.size() - tail; ++i) words[i].typed = words[i].shown = found[i];
     return true;
   }
 

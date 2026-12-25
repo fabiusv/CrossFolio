@@ -9,6 +9,8 @@ Source: https://github.com/hermitdave/FrequencyWords
 License of the lists: Creative Commons Attribution-ShareAlike 4.0 International
 https://creativecommons.org/licenses/by-sa/4.0/
 The lists come from OpenSubtitles2018, http://opus.nlpl.eu/OpenSubtitles2018.php
+The subtitles are from http://www.opensubtitles.org/
+P. Lison and J. Tiedemann, 2016, OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles
 
 Tatoeba, German and English sentences, exported 19 December 2026, by the contributors to Tatoeba
 Source: https://tatoeba.org and https://downloads.tatoeba.org/exports/per_language/

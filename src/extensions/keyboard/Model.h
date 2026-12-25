@@ -11,13 +11,13 @@
 #include <vector>
 
 // Typing model: which word was meant, given the touched keys and the two words
-// before it. The data stays in memory-mapped flash (see build_model.py). All
+// before it. The data is memory-mapped flash (see build_model.py). All
 // costs are negative log probabilities in steps of 1/8, lower is more likely.
 namespace crossfolio {
 
 constexpr size_t MAX_WORD = 23;  // letters
 
-// Tuned with test/crossfolio/ModelTest.cpp on held-out sentences.
+// Tuned on sentences kept out of the model (build_model.py --holdout) with simulated slips.
 struct Costs {
   int nearKey = 15;       // the key beside the intended one
   int farKey = 52;        // any other key

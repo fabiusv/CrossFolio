@@ -20,6 +20,7 @@ HALLO_WELT = ["53,669", "284,593", "64,593", "416,593", "416,593", "393,517", "2
 LETTERS = {c: f"{x + 44 * i},{y}" for keys, x, y in (("qwertyuiop", 41, 517), ("asdfghjkl", 64, 593), ("zxcvbnm", 108, 669))
            for i, c in enumerate(keys)} | {" ": "235,745"}
 CAPS, DELETE_LETTER, DELETE_WORD = "swipe:240,745,240,600", "swipe:300,593,200,593", "swipe:420,593,60,593"
+SYMBOLS, COMMA = "60,745", "110,669"
 ABHOLEN = [*ABHO, "424,593", "125,517", "332,669"]
 
 
@@ -57,6 +58,8 @@ def steps():
     yield from [*word("milvh "), "shot:corrected", DELETE_LETTER, "wait-screen", "shot:undone", *taps(SAVE, ADD)]
     yield from [*word("abc kaufrn "), DELETE_WORD, "wait-screen", *word("brot"), *taps(SAVE, ADD)]
     yield from [*word("milvh und brpt kaufrn"), *taps(SAVE, ADD)]
+    # Punctuation after a suggestion only replaces the automatic space.
+    yield from [*word("abho"), *taps(SUGGEST), DELETE_LETTER, "wait-screen", *taps(SYMBOLS, COMMA, SAVE, ADD)]
     yield from taps("309,517", "286,669", SUGGEST)
     yield "shot:umlauts"
     yield from taps(SAVE, ADD, "39,439", "286,593", "125,517", "424,593")
@@ -148,8 +151,8 @@ def main():
     if latest["tasks"][0]["notes"] != "ab abholen":
         raise ValueError("The private note fixture was not saved")
     actual = [t["title"] for t in latest["tasks"] if t["pending"]]
-    expected = ["mopiru", "mopiru", "mopiru", "A", "help", "über", "Milch und Brot kaufen", "ABC Brot", "milvh", "Haus",
-                "Hallo Welt", "abholen", "abholen", "abhoK", "abhol"]
+    expected = ["mopiru", "mopiru", "mopiru", "A", "help", "über", "abholen,", "Milch und Brot kaufen", "ABC Brot",
+                "milvh", "Haus", "Hallo Welt", "abholen", "abholen", "abhoK", "abhol"]
     if actual != expected:
         raise ValueError(f"Expected {expected} after restart, got {actual}")
     print(f"Verified the saved titles after reboot {actual}")

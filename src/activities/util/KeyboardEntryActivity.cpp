@@ -174,7 +174,9 @@ void KeyboardEntryActivity::onEnter() {
     RenderLock lock;
     entryOrientation = renderer.getOrientation();
     renderer.setOrientation(keyboardOrientation);
-    text.reserve(256);  // render() copies the text while typing goes on
+    // ponytail: render() copies the text while typing goes on. Beyond this size
+    // typing may move it during that copy; hold a lock around edits if apps need more.
+    text.reserve(1024);
     corrector.begin(text);
   }
 #endif
@@ -436,7 +438,7 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       if (!out) out = fui::keyboardOutputFor(layer, key);
       if (!out) return false;
 #if FREEINK_DEVICE_PICCO
-      if (autoSpace && cursorPos == text.size() && strchr(" .,!?:;", *out)) backspaceUtf8();
+      if (autoSpace && cursorPos == text.size() && text.ends_with(' ') && strchr(" .,!?:;", *out)) backspaceUtf8();
       autoSpace = false;
 #endif
       insertUtf8(out);
@@ -694,18 +696,20 @@ void KeyboardEntryActivity::confirmClearHistory() {
 
 // Runs on the render task, or in loop() for the last word at OK.
 void KeyboardEntryActivity::findCorrection(const int caution) {
-  if (checked) return;
+  // The other task may still be reading checkedFrom.
+  std::lock_guard<std::mutex> lock(correctorLock);
+  // At OK the last word counts too, so check again.
+  if (checked && !caution) return;
   checkedFrom = text;
   const auto started = millis();
   const auto language = predictionLanguage.load();
+  if (language != checkedLanguage) corrector.languageChanged();
+  checkedLanguage = language;
   const auto& model = crossfolio::modelFor(language);
   const auto vocabulary = crossfolio::vocabularyFor(profile, model, history.get(), language);
-  {
-    std::lock_guard<std::mutex> lock(correctorLock);
-    checkedTo = corrector.finish(model, checkedFrom, vocabulary, caution);
-  }
+  checkedTo = corrector.finish(model, checkedFrom, vocabulary, caution);
   LOG_DBG("KBD", "Word check: %lu ms", millis() - started);
-  if (checkedTo != checkedFrom) checked = true;
+  checked = checkedTo != checkedFrom;
 }
 
 void KeyboardEntryActivity::applyCorrection() {
@@ -773,8 +777,6 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   if (x < kb.x + LANGUAGE_WIDTH) {
     predictionLanguage =
         language == crossfolio::Language::German ? crossfolio::Language::English : crossfolio::Language::German;
-    std::lock_guard<std::mutex> lock(correctorLock);
-    corrector.languageChanged();
   } else if (x >= kb.right() - ROTATE_WIDTH) {
     rotate();
   } else if (crossfolio::isHistoryAction(shown)) {
@@ -791,9 +793,9 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
     if (word.empty() ||
         renderer.getTextWidth(SMALL_FONT_ID, word.c_str()) + 2 * STRIP_MARGIN > crossfolio::cellWidth(kb.width))
       return true;
-    const size_t start = crossfolio::Corrector::wordStart(text);
-    if (maxLength != 0 && start + word.size() + 1 > maxLength) return true;
-    text.replace(start, std::string::npos, word);
+    const auto accepted = crossfolio::Corrector::accept(text, word);
+    if (maxLength != 0 && accepted.size() + 1 > maxLength) return true;
+    text = accepted;
     {
       std::lock_guard<std::mutex> lock(correctorLock);
       corrector.fixLast(text);
@@ -1031,12 +1033,13 @@ void KeyboardEntryActivity::loop() {
 void KeyboardEntryActivity::render(RenderLock&&) {
 #if FREEINK_DEVICE_PICCO
   if (checkWords.exchange(false)) {
+    const auto priority = uxTaskPriorityGet(nullptr);
     vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);
     findCorrection();
     // Let loop() apply it, so that this frame already shows the corrected text.
     for (int i = 0; checked && i < 40; ++i) delay(1);
     if (checked) checkedLate = true;
-    vTaskPrioritySet(nullptr, 1);
+    vTaskPrioritySet(nullptr, priority);
   }
 #endif
   renderer.clearScreen();
@@ -1241,11 +1244,12 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     next = {};
     next.text = std::hash<std::string>{}(displayText);
     if (!shifted && !symbols && cursorPos == displayText.size()) {
+      const auto priority = uxTaskPriorityGet(nullptr);
       vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);
       const auto found = crossfolio::Corrector::suggest(
           crossfolio::modelFor(language), displayText,
           crossfolio::vocabularyFor(profile, crossfolio::modelFor(language), history.get(), language));
-      vTaskPrioritySet(nullptr, 1);
+      vTaskPrioritySet(nullptr, priority);
       for (size_t i = 0; i < found.size(); ++i) found[i].copy(next.words[i].data(), next.words[i].size() - 1);
     }
     const int y = kbRect.y - STRIP_HEIGHT;

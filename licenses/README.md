@@ -67,6 +67,7 @@ The notices do not grant permission to use a reserved name.
 
 Russian, Swedish, and Ukrainian hyphenation patterns use LPPL terms.
 Their compatibility with the combined GPL firmware remains an open question.
+The same question is open for the CC BY-SA 4.0 and CC BY 2.0 FR data in the Picco keyboard models.
 The source requirements for some platform binary libraries also remain open.
 Keep these questions separate from the notice changes.
 

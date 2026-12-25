@@ -1,37 +1,37 @@
 # CrossFolio for BOOX Picco
 
-CrossFolio is a downstream CrossPoint fork. Keep the upstream layout. Keep the upstream submodule pins, except `freeink-sdk`: it is three commits ahead at `0a463016` for the Picco tap accuracy fix. Return to the upstream pin once it contains that commit. Work on the local picco branch. Fetch upstream/develop for compatibility checks. Only the owner publishes changes or contributes upstream.
+CrossFolio is a downstream CrossPoint fork. Keep the upstream layout. Keep the upstream submodule pins, except `freeink-sdk`: it is two commits ahead at `0a463016` for the Picco tap accuracy fix. Return to the upstream pin once it contains that commit. Work on the local picco branch. Fetch upstream/develop for compatibility checks. Only the owner publishes changes or contributes upstream.
 
 ## Keyboard
 
-On Picco, every Dessen app and the bookmark names share one predictive keyboard. `profileFor()` in `src/extensions/keyboard/Corrector.h` sets the weights per app: Todo titles favour task words and learn from saved titles, other apps get the general profile. Dessen API 1 has no sensitivity flag, so prompts that mention a password, user, address, code or date get the ordinary keyboard. Native settings and search screens also keep it, because several password screens use plain text fields. Give a new app's credential prompt such a name.
+On Picco, every Dessen app and the bookmark names share one predictive keyboard. `profileFor()` in `src/extensions/keyboard/Corrector.h` sets the weights per app: Todo titles favour task words and learn from saved titles, other apps get the general profile. Dessen API 1 has no sensitivity flag, so prompts that mention a password, user, account, address, code or date in English or German get the ordinary keyboard. `profileFor()` lists the exact words. Native settings and search screens also keep it, because several password screens use plain text fields. Give a new app's credential prompt such a name.
 
 The layout is QWERTY without umlaut keys, so ten wide keys fill each row. There is no number row: four taller rows use its height. Tap **?123** for digits. Suggestions and correction add the umlauts. Keys have 2-pixel gaps and 10 pixels of side padding on every Picco keyboard. A touch in a gap or beside the outer keys selects the nearest key. Touches are matched against the keys on the panel, so quick taps after shift or **?123** go to the key at the same position in the new layer. The other fields keep the layout chosen in the settings.
 
 Tap the page icon at the right of the strip to rotate the keyboard: portrait, landscape clockwise, landscape counterclockwise. The choice lasts until restart. Todo itself stays in portrait. CrossPoint rotates only the reader, and nothing follows the way the device is held.
 
-Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Rename and Edit note open empty replacement fields. Back cancels.
+Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to replace the word you are typing. After a space, the strip can suggest the next word. Rename and Edit note open empty replacement fields. Back cancels.
 
-**Correction.** A space or **OK** checks the last six words. OK is more careful with the last word, because nobody sees the change before it is saved. The keyboard weighs the touched keys against about 50,000 words per language and the two words before each one, so several wrong letters are fine and a later word can still repair an earlier one. Deleting right after a correction brings back what was typed, and that text is then left alone. Correct words, codes, web addresses and joined German words stay. Tapping a suggestion adds a space.
+**Correction.** A space or **OK** checks the last six words. OK is more careful with the last word, because nobody sees the change before it is saved. The keyboard weighs the touched keys against about 50,000 words per language and the two words before each one, so several wrong letters are fine and a later word can still repair an earlier one. Deleting right after a correction brings back what was typed, and that text is then left alone. Correct words, codes, web addresses and joined German words normally stay. An unknown name can be changed, so check names before **OK**. Tapping a suggestion adds a space.
 
 **Swipes.** On every Picco keyboard, a swipe up is Shift. A short swipe left deletes a letter, and one across half the keyboard deletes a word. The keys still work. A swipe up from the bottom row does not go Home here.
 
 **Hit areas.** Taps in a gap go to the nearest key. Slips on the device landed one row too low far more often than too high, so the first 12 pixels of a row belong to the row above (`PICCO_REACH`).
 
-**Language data.** `build_model.py` in `src/extensions/keyboard` makes `de.bin` and `en.bin` and lists its inputs. Sources and licenses are in `licenses/keyboard-models.txt`. Both files stay in memory-mapped flash.
+**Language data.** `build_model.py` in `src/extensions/keyboard` makes `de.bin` and `en.bin` and lists its inputs. Sources and licenses are in `licenses/keyboard-models.txt`. Both files are memory-mapped flash. The first use copies the two word lists, about 600 KB, to PSRAM until restart, because searching them there is faster.
 
 ### Keyboard 0.2 and privacy
 
-Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The built-in words remain available offline.
+Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles are favoured. The typed letters and the sentence decide the order. Words with low counts are replaced first when the slots are full. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The built-in words remain available offline.
 
-In portrait, open an empty Todo title and tap **Clear learned words** above the keys, then confirm. This clears both languages, including words seen only once. It leaves tasks and the built-in dictionary alone. To check, enter `pico` twice in German, restart, and type `pi`. Check that `pico` is offered, cancel the field, clear history, restart again and repeat. The suggestion should be gone.
+In portrait, open an empty Todo title and tap **Clear learned words** above the keys, then confirm. This clears both languages, including words seen only once. It leaves tasks and the built-in dictionary alone. To check, save `mopiru` twice in German, restart, and type `mo`. Check that `mopiru` is offered, cancel the field, clear history, restart again and repeat. The suggestion should be gone.
 
 The keyboard keeps up to 32 lowercase words, language tags and frequency counts in a 736-byte device flash record (NVS namespace `cf_keyboard`, key `words_v1`). History stores individual words. A single word can be the entire title. It does not record keystrokes. Each word must have 3 to 12 letters, at most 20 UTF-8 bytes and only A–Z, umlauts or ß. Titles over 72 bytes or containing @, a colon or a slash in either direction are skipped. Numbers and mixed codes are ignored. A name or passphrase made of ordinary words can still be learned from titles. Keep private information out of titles. Clearing removes the record logically and does not guarantee forensic erasure. If the record is unreadable, built-in suggestions still work and the clear action remains available. A failed write can lose the latest learning. No backend is involved.
 
 ## Device checks before daily use
 
 - In portrait, alternate quick taps with two thumbs while the last character is appearing. Count missing, reversed or doubled keys. Repeat under both default and RoundedRaff themes. Test shift, symbols, long presses, umlaut suggestions and backspace. Tap Q, P, A, L and the screen border beside them.
-- Hold a second letter during refresh, then swipe away. No stuck dark key should remain. Change the prefix or language during a refresh and immediately touch the old suggestion. A stale selection must never insert the new word.
+- Hold a second letter during refresh, then swipe down. No stuck dark key should remain. Change the prefix or language during a refresh and immediately touch the old suggestion. A stale selection must never insert the new word.
 - Rotate the Todo keyboard through all three positions. In each one, check strip placement, text wrapping and accurate taps. Save and cancel must both return to Todo in portrait. Also sleep and wake with the keyboard in landscape.
 - Test cancellation, screen overlays, sleep and relaunch. Check that the ordinary Wi-Fi password screen never offers prediction. Compare typing latency, retained ink and missed taps with stock CrossPoint on the same panel.
 
@@ -67,16 +67,23 @@ The Actions workflow is an inactive template at `applications/ci/crossfolio.yml`
 
 ## Build status
 
-The Picco development image is for the Picco app partition only. Keep an independent stock-flash backup and recovery path before testing. No device has been flashed or measured. The test binary is built using the picco development profile with serial logging. No production release is implied.
+The Picco development image is for the Picco app partition only. Keep an independent stock-flash backup and recovery path before testing. A Picco has been flashed and tested with injected taps. Typing with real fingers has not been measured. The test binary is built using the picco development profile with serial logging. No production release is implied.
 
 ## Work log
 
 Add the newest entry first.
 
+### 2026-12-25: fixes from the handoff reviews
+
+- The four reviews covered both keyboard commits after `5399691a`.
+- Fixed: punctuation removed a letter after a suggestion and a deletion. A suggestion after a comma or full stop had no space before it. OK during a word check could make two tasks use the same text. Edits near the start removed the protection of later words. Address, date and joined German prompts were not recognised.
+- Checked: the unit test, the Picco and default builds, and the emulator keyboard test pass. Pressing OK during a word check ten times in the emulator caused no restart. Not checked: this version on the Picco.
+- Deferred: moving the correction code out of `KeyboardEntryActivity`, which would make upstream merges easier.
+
 ### 2026-12-25: sentence correction and swipes
 
 - Changed: the 416-word prefix list became a language model with typo correction, sentence context, undo, swipes and app profiles.
-- Checked on unseen sentences with simulated slips: about half of the words wrong before, 8 to 9 in 100 after. Correct input: under 1 word in 100 changed by mistake. Real names the dictionary lacks: 9 (German) to 16 (English) in 100 changed; before tuning it was about 80.
+- Checked on unseen sentences with simulated slips: about half of the words wrong before, 8 to 9 in 100 after. Correct input: under 1 word in 100 changed by mistake. Real names the dictionary lacks: 9 (German) to 16 (English) in 100 changed; before tuning it was about 80. The evaluation script is not in the repository.
 - Checked on the Picco with injected taps at 69 ms per key: none refused, the main loop answered within 15 ms, a word check took 50 to 230 ms in the background.
 - Checked in the emulator: swipes, undo, learning, restart. Not checked: real fingers.
 
