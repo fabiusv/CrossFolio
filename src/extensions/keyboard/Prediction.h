@@ -81,42 +81,47 @@ inline Matches predict(std::string_view text, Language language) {
       size_t i = 0;
       while (i < prefix.size() && word[i] && word[i] == lower(prefix, i)) ++i;
       if (i != prefix.size() || !word[i]) continue;
-      const size_t j = result.words[0] ? 1 : 0;
-      result.words[j] = word;
-      result.ids[j] = id;
-      if (j) break;
+      if (!result.words[0]) {
+        result.words[0] = word;
+        result.ids[0] = id;
+        if (i >= 2 && word[i] >= 'a' && word[i] <= 'z') result.next = word[i];
+        continue;
+      }
+      if (!result.words[1]) {
+        result.words[1] = word;
+        result.ids[1] = id;
+      }
+      // A third completion may disagree even when both displayed ones agree.
+      if (!result.next || result.next != word[i]) {
+        result.next = 0;
+        break;
+      }
     }
   };
   if (language == Language::German)
     scan(GERMAN);
   else
     scan(ENGLISH);
-  if (result.words[0] && prefix.size() >= 2) {
-    const char first = result.words[0][prefix.size()];
-    if (first >= 'a' && first <= 'z' && (!result.words[1] || first == result.words[1][prefix.size()]))
-      result.next = first;
-  }
   return result;
 }
 
-// Only move a short tap at the shared edge of two letter keys. Never
-// reinterpret punctuation, control keys, umlauts, long presses or key centers.
+// The SDK publishes keys in row order. Route a release through its normal
+// hit test, preserving long-press suppression, controls and non-letter rows.
 template <class Key>
-int16_t resolveTap(const Key* keys, size_t count, int16_t original, int x, int y, char next, int gap = 0) {
-  if (!next || original < 'a' || original > 'z' || next == original) return original;
-  const Key* hit = nullptr;
-  const Key* neighbor = nullptr;
-  for (size_t i = 0; i < count; ++i) {
-    if (keys[i].value == original) hit = &keys[i];
-    if (keys[i].value == next) neighbor = &keys[i];
+int letterTapX(const Key* keys, size_t count, int x, int y, char next, int gap) {
+  for (size_t i = 1; i < count; ++i) {
+    const auto& left = keys[i - 1];
+    const auto& right = keys[i];
+    const auto& a = left.rect;
+    const auto& b = right.rect;
+    if (x < a.right() - a.width / 8 || x >= b.x + b.width / 8) continue;
+    if (a.y != b.y || b.x < a.right() || b.x - a.right() > gap || !a.contains(a.x, y) || !b.contains(b.x, y)) continue;
+    if (left.value < 'a' || left.value > 'z' || right.value < 'a' || right.value > 'z') continue;
+    if (left.value == next) return a.right() - 1;
+    if (right.value == next) return b.x;
+    if (x >= a.right() && x < b.x) return x - a.right() < b.x - x ? a.right() - 1 : b.x;
+    return x;
   }
-  if (!hit || !neighbor || !hit->rect.contains(x, y)) return original;
-  const auto& a = hit->rect;
-  const auto& b = neighbor->rect;
-  if (a.y != b.y || b.width <= 0) return original;
-  const int margin = a.width / 8;
-  if (b.x > a.x && b.x - a.right() <= gap && a.right() - x <= margin) return next;
-  if (b.x < a.x && a.x - b.right() <= gap && x - a.x < margin) return next;
-  return original;
+  return x;
 }
 }  // namespace crossfolio

@@ -25,9 +25,16 @@ int main() {
   for (int gap : {6, 10}) {
     const int w = 42 - gap;
     const Key row[] = {{{0, 0, w}, 'k'}, {{42, 0, w}, 'l'}};
-    assert(resolveTap(row, 2, 'k', w - 1, 12, de.next, gap) == 'l');
-    assert(resolveTap(row, 2, 'k', w / 2, 12, de.next, gap) == 'k');
-    assert(resolveTap(row, 2, 'l', 42, 12, 'k', gap) == 'k');
+    for (int x = 0; x < 42 + w; ++x) {
+      const int unbiased = letterTapX(row, 2, x, 12, 0, gap);
+      const int favorLeft = letterTapX(row, 2, x, 12, 'k', gap);
+      const int favorRight = letterTapX(row, 2, x, 12, de.next, gap);
+      assert(row[x < w + gap / 2 ? 0 : 1].rect.contains(unbiased, 12));
+      assert(row[x < 42 + w / 8 ? 0 : 1].rect.contains(favorLeft, 12));
+      assert(row[x < w - w / 8 ? 0 : 1].rect.contains(favorRight, 12));
+      assert(letterTapX(row, 2, x, 45, 'l', gap) == x);
+    }
+    assert(letterTapX(row, 2, w, 12, de.next, gap - 1) == w);
   }
   auto frame = stripToken(predict("h", Language::German), Language::German, 350);
   assert(sameFrame(frame, frame));
@@ -35,10 +42,16 @@ int main() {
   assert(!sameFrame(frame, stripToken(predict("h", Language::English), Language::English, 350)));
   assert(!predict("abho", Language::English).next);
   assert(!predict("hello ", Language::English).words[0]);
+  // hello and help share L, but health also matches HE.
+  auto ambiguous = predict("he", Language::English);
+  assert(ambiguous.words[0] == "hello"sv && ambiguous.words[1] == "help"sv && !ambiguous.next);
+  assert(!predict("au", Language::German).next);
   assert(!predict("hel", Language::English).next);
-  for (int x = 0; x < 40; ++x) assert(resolveTap(keys, 4, 'k', x, 12, de.next) == (x < 35 ? 'k' : 'l'));
-  assert(resolveTap(keys, 4, 'l', 40, 20, 'k') == 'k');
-  assert(resolveTap(keys, 4, 'l', 40, 20, 'm') == 'l');
-  assert(resolveTap(keys, 4, 1101, 80, 20, 'l') == 1101);
-  assert(resolveTap(keys, 4, 'k', 40, 12, 'l') == 'k');
+  assert(letterTapX(keys, 4, 39, 12, 'l', 0) == 40);
+  assert(letterTapX(keys, 4, 40, 12, 'k', 0) == 39);
+  assert(letterTapX(keys, 4, 80, 12, 'l', 0) == 80);
+  const Key controls[] = {{{0, 0, 36}, 'm'}, {{42, 0, 36}, -1}, {{84, 0, 36}, 'n'}};
+  assert(letterTapX(controls, 3, 38, 12, 'm', 6) == 38);
+  assert(letterTapX(controls, 3, 80, 12, 'n', 6) == 80);
+  assert(letterTapX(keys, 0, 1, 1, 0, 6) == 1);
 }

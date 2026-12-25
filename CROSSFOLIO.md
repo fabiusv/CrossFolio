@@ -8,7 +8,7 @@ On Picco, Dessen packages in folders beginning with `crossfolio-` use the shared
 
 The layout is German QWERTZ with dedicated ä, ö, ü and ß keys. Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Pressing space leaves your word unchanged. Rename and Edit note open empty replacement fields. Back cancels.
 
-For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Only short taps near a left or right edge can move to a neighboring letter. Prediction uses a small offline task vocabulary. It does not learn from typing. The app receives the entered text.
+For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters or one umlaut, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls and umlauts stay inactive. Prediction uses a small offline task vocabulary. It does not learn from typing. The app receives the entered text.
 
 ## Device checks before daily use
 
@@ -40,6 +40,8 @@ pio run -e picco
 git fetch upstream develop:refs/remotes/upstream/develop
 python3 applications/ci/check_dependencies.py
 ```
+
+For an offline integration test, put `eink-qemu` 0.12.2 on PATH and run `python3 applications/ci/picco_keyboard.py` after both builds. It boots the full firmware with a fresh virtual SD card, checks short taps and holds between K and L, types a burst without waiting for each repaint, then checks both languages, task persistence and a new save after reboot. The script prints the run directory under the ignored app build folder. Its screenshots and refresh counts help catch regressions. Use real hardware to measure typing speed and ghosting.
 
 The desktop runner has an ASCII-only snapshot font. It draws boxes for non-ASCII characters. Unicode persistence and keyboard matching have separate tests. Verify actual glyphs on the device. XPUI's standard navigation bar differs from the optional Dessen bar spacing guideline. The snapshots use the standard XPUI layout.
 

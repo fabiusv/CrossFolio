@@ -627,19 +627,20 @@ void KeyboardEntryActivity::loop() {
     int hy = 0;
     const bool inContact = mappedInput.isScreenTouchHeld(hx, hy);
 
+#if FREEINK_DEVICE_PICCO
+    if (predictive && tapped && !symbols && !shifted && gpio.lastTouchHeldMs() < TOUCH_LONG_PRESS_MS) {
+      const auto next = shownStrip.load() && cursorPos == text.size()
+                            ? crossfolio::predict(text, predictionLanguage.load()).next
+                            : char{0};
+      tapX = crossfolio::letterTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY, next,
+                                    keyboardGap(UITheme::getInstance().getMetrics()));
+    }
+#endif
     const fui::TouchHoldRouter::Result result =
         touchRouter.update(interactions, pressedDown, static_cast<int16_t>(tx), static_cast<int16_t>(ty), tapped,
                            static_cast<int16_t>(tapX), static_cast<int16_t>(tapY), inContact, millis());
     if (result.event) {
-      auto value = result.event.value;
-#if FREEINK_DEVICE_PICCO
-      if (predictive && shownStrip.load() && tapped && !result.event.longPress && !symbols && !shifted &&
-          cursorPos == text.size()) {
-        const auto matches = crossfolio::predict(text, predictionLanguage.load());
-        value = crossfolio::resolveTap(interactions.publishedData(), interactions.publishedCount(), value, tapX, tapY,
-                                       matches.next, keyboardGap(UITheme::getInstance().getMetrics()));
-      }
-#endif
+      const auto value = result.event.value;
       syncSelectionToValue(value);
       if (activateValue(value, result.event.longPress)) {
         haptic_feedback::touchAction(result.event.longPress);
