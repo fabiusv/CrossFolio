@@ -46,6 +46,34 @@ def steps():
     yield from ["shot:saved", "reset", "ready", "shot:reboot"]
     # A new write proves the reboot loaded the prior snapshot into the app.
     yield from taps(ADD, "30,630", SAVE)
+    pi = ("408,568", "325,568")
+    co = ("178,690", "365,568")
+    yield from taps(ADD, *pi)
+    yield "shot:unknown"
+    yield from taps(*co, SAVE, ADD, *pi)
+    yield "shot:once"
+    yield from taps(*co, SAVE)
+    yield from ["reset", "ready"]
+    yield from taps(ADD, *pi)
+    yield "shot:learned"
+    yield from taps(SUGGEST, SAVE, ADD)
+    yield "shot:history"
+    yield from taps(SUGGEST)
+    yield "shot:confirm"
+    # Back out without erasing, then explicitly confirm in the dialog.
+    yield from taps("35,60")
+    yield "shot:cancelled"
+    yield from taps(SUGGEST, "240,500")
+    yield "shot:cleared"
+    yield from ["reset", "ready"]
+    # Save a synthetic note, then reopen a title. A single learned word
+    # would already make the history action reappear on the empty field.
+    yield from taps("115,182", "259,203")
+    yield "shot:private"
+    yield from taps("72,630", "72,630", "72,630", SAVE, "74,424", ADD)
+    yield "shot:after-note"
+    yield from taps(*pi)
+    yield "shot:forgotten"
 
 
 def snapshot(run, slot):
@@ -90,9 +118,17 @@ def main():
         raise ValueError("A long hold between K and L changed the screen")
     if shots["gap"] != shots["edge"] or shots["prefix"] == shots["gap"]:
         raise ValueError("Gap and key edge did not produce the same new text")
+    if not (shots["unknown"] == shots["once"] == shots["forgotten"] != shots["learned"]):
+        raise ValueError("Check learning threshold, persistence and clearing after reboot")
+    if shots["history"] != shots["cancelled"] or shots["history"] == shots["cleared"]:
+        raise ValueError("Check the clear-history confirmation dialog")
+    if shots["cleared"] != shots["after-note"]:
+        raise ValueError("History reappeared after reboot or editing a note")
     latest = max((snapshot(run, slot) for slot in "ab"), key=lambda s: s["revision"])
+    if latest["tasks"][0]["notes"] != "aaa":
+        raise ValueError("The private note fixture was not saved")
     actual = [t["title"] for t in latest["tasks"] if t["pending"]]
-    expected = ["a", "hello", "äöüß", "abholen", "abholen", "abhoK", "abhol"]
+    expected = ["pico", "pico", "pico", "a", "hello", "äöüß", "abholen", "abholen", "abhoK", "abhol"]
     if actual != expected:
         raise ValueError(f"Expected {expected} after restart, got {actual}")
     print(f"Verified the saved titles after reboot {actual}")

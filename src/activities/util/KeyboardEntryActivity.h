@@ -9,6 +9,9 @@
 
 #include "activities/Activity.h"
 #include "util/ButtonNavigator.h"
+#if FREEINK_DEVICE_PICCO
+#include "extensions/keyboard/History.h"
+#endif
 
 enum class InputType { Text, Password, Url };
 
@@ -28,7 +31,7 @@ class KeyboardEntryActivity : public Activity {
         inputType(inputType) {}
 
 #if FREEINK_DEVICE_PICCO
-  void enablePrediction() { predictive = inputType == InputType::Text; }
+  void enablePrediction();
 #endif
   void onEnter() override;
   void onExit() override;
@@ -44,6 +47,9 @@ class KeyboardEntryActivity : public Activity {
   bool passwordVisible = false;
 #if FREEINK_DEVICE_PICCO
   bool predictive = false;
+  std::unique_ptr<crossfolio::History> history;
+  bool clearFailed = false;
+  void confirmClearHistory();
   std::atomic<uint32_t> shownStrip{0};
   uint32_t pressedStrip = 0;
   bool tapPrediction(int x, int y);

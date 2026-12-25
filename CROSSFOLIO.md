@@ -4,11 +4,19 @@ CrossFolio is a downstream CrossPoint fork. Keep the upstream layout and submodu
 
 ## Keyboard
 
-On Picco, Dessen packages in folders beginning with `crossfolio-` use the shared native text keyboard. Keep the package folder name when copying it to the card. Other packages and the firmware's network and password screens keep their ordinary keyboard.
+On Picco, only Todo's **Task title** and **New title** prompts in `/plugins/crossfolio-todo/app.bin` use the shared predictive keyboard. Dessen API 1 has no sensitivity flag. These exact paths and prompts are a convention for trusted packages. Keep prompts in sync with the firmware when changing Todo. Other apps, notes, dates, unknown prompts, URLs and passwords use the ordinary keyboard without reading or updating learned words.
 
 The layout is German QWERTZ with dedicated ä, ö, ü and ß keys. Tap **DE** or **EN** above the keys to change the prediction language until restart. This selection keeps the keys in place. The strip appears when there is room above the keys. Type at the end of the field and tap a suggestion to append its missing letters. Pressing space leaves your word unchanged. Rename and Edit note open empty replacement fields. Back cancels.
 
-For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters or one umlaut, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls and umlauts stay inactive. Prediction uses a small offline task vocabulary. It does not learn from typing. The app receives the entered text.
+For example, type `abho` in German. The suggestion should be `abholen`. A touch just inside the right edge of K can produce L. The middle of K should always type K. Short taps between lowercase A–Z keys normally pick the nearer key. When the strip is visible and you type at the end, the keyboard can favor a neighboring letter in the gap or just inside a key edge. This starts after two letters or one umlaut, and only if every matching longer word continues with that letter. Holding the gap should enter nothing. The gaps beside controls and umlauts stay inactive. The app receives only the entered text.
+
+### Keyboard 0.2 and privacy
+
+Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles can appear first after two typed letters or one umlaut. Higher counts rank first, with recent words first on ties. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The 416 built-in words remain available offline.
+
+In portrait, open an empty Todo title and tap **Clear learned words** above the keys, then confirm. This clears both languages, including words seen only once. It leaves tasks and the built-in dictionary alone. To check, enter `pico` twice in German, restart, and type `pi`. Check that `pico` is offered, cancel the field, clear history, restart again and repeat. The suggestion should be gone.
+
+The keyboard keeps up to 32 lowercase words, language tags and frequency counts in a 736-byte device flash record (NVS namespace `cf_keyboard`, key `words_v1`). History stores individual words. A single word can be the entire title. It does not record keystrokes. Each word must have 3 to 12 letters, at most 20 UTF-8 bytes and only A–Z, umlauts or ß. Titles over 72 bytes or containing @, a colon or a slash in either direction are skipped. Numbers and mixed codes are ignored. A name or passphrase made of ordinary words can still be learned from titles. Keep private information out of titles. Clearing removes the record logically and does not guarantee forensic erasure. If the record is unreadable, built-in suggestions still work and the clear action remains available. A failed write can lose the latest learning. No backend is involved.
 
 ## Device checks before daily use
 
@@ -41,7 +49,7 @@ git fetch upstream develop:refs/remotes/upstream/develop
 python3 applications/ci/check_dependencies.py
 ```
 
-For an offline integration test, put `eink-qemu` 0.12.2 on PATH and run `python3 applications/ci/picco_keyboard.py` after both builds. It boots the full firmware with a fresh virtual SD card, checks short taps and holds between K and L, types a burst without waiting for each repaint, then checks both languages, task persistence and a new save after reboot. The script prints the run directory under the ignored app build folder. Its screenshots and refresh counts help catch regressions. Use real hardware to measure typing speed and ghosting.
+For an offline integration test, put `eink-qemu` 0.12.2 on PATH and run `python3 applications/ci/picco_keyboard.py` after both builds. It boots the full firmware with a fresh virtual SD card, checks short taps and holds between K and L, types a burst without waiting for each repaint, then checks both languages and task persistence. The second half verifies that a word appears after two confirmations, survives reboot and disappears after clearing. A note edit must leave history empty. The script prints the run directory under the ignored app build folder. Its screenshots and refresh counts help catch regressions. Use real hardware to measure typing speed and ghosting.
 
 The desktop runner has an ASCII-only snapshot font. It draws boxes for non-ASCII characters. Unicode persistence and keyboard matching have separate tests. Verify actual glyphs on the device. XPUI's standard navigation bar differs from the optional Dessen bar spacing guideline. The snapshots use the standard XPUI layout.
 

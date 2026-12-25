@@ -54,4 +54,65 @@ int main() {
   assert(letterTapX(controls, 3, 38, 12, 'm', 6) == 38);
   assert(letterTapX(controls, 3, 80, 12, 'n', 6) == 80);
   assert(letterTapX(keys, 0, 1, 1, 0, 6) == 1);
+
+  assert(allowsHistory("/plugins/crossfolio-todo/app.bin", "Task title"));
+  assert(allowsHistory("/plugins/crossfolio-todo/app.bin", "New title"));
+  for (auto field : {"Replace note", "YYYY-MM-DD", "Password", "URL", "Task title ", ""})
+    assert(!allowsHistory("/plugins/crossfolio-todo/app.bin", field));
+  assert(!allowsHistory("/plugins/crossfolio-other/app.bin", "Task title"));
+  assert(!allowsHistory("/plugins/crossfolio-todo/app.bin", "Task title\0Password"sv));
+
+  constexpr auto german = Language::German;
+  constexpr auto english = Language::English;
+  History history;
+  assert(history.valid());
+  for (auto title : {"", "x", "to", "123", "abc4", "test@email.com", "abc https://test", "abc.def", "pass-word",
+                     "abcdefghijklmnopqrstu", "ab\xc3", "ab\xc3\x88", "abc/def", "ßü"})
+    assert(!history.learn(title, german));
+  assert(!history.learn("abc\0def"sv, german));
+  assert(history.learn("  PICO Pico pico!  ", german));
+  assert(history.entries[0].uses == 1 && history.entries[1].uses == 0);
+  assert(!predict("pi", german, &history).words[0]);
+  assert(history.learn("Pico, Äpfel", german));
+  assert(history.learn("ÄPFEL", german));
+  assert(history.valid());
+  assert(predict("Äp", german, &history).words[0] == "äpfel"sv);
+  assert(predict("pi", german, &history).words[0] == "pico"sv);
+  assert(predict("pi", english, &history).words[0] == "pick"sv);
+  assert(!predict("p", german, &history).words[0] || predict("p", german, &history).words[0] != "pico"sv);
+  assert(history.learn("Help Helium", english));
+  assert(history.learn("help helium", english));
+  assert(history.learn("help", english));
+  auto learned = predict("He", english, &history);
+  assert(learned.words[0] == "help"sv && learned.words[1] == "helium"sv && !learned.next);
+  assert(stripToken(learned, english, 350) != stripToken(ambiguous, english, 350));
+  History repeated;
+  for (int i = 0; i < 300; ++i) assert(repeated.learn("hello", english));
+  assert(repeated.valid());
+  assert(predict("he", english, &repeated).words[1] == "help"sv);
+  for (int i = 0; i < 60; ++i) {
+    char name[] = "wordaa";
+    name[4] += i / 26;
+    name[5] += i % 26;
+    assert(repeated.learn(name, english) && repeated.valid());
+  }
+  assert(repeated.entries[0].word == "hello"sv);
+  assert(repeated.learn("first second third", english));
+  assert(repeated.entries[1].word == "third"sv && repeated.entries[3].word == "first"sv);
+  assert(repeated.valid());
+  History full;
+  for (auto& entry : full.entries) entry = {"other", german, 5};
+  full.entries[31] = {"low", german, 2};
+  auto reverseOrder = full;
+  assert(reverseOrder.learn("new low", german) && reverseOrder.valid());
+  assert(reverseOrder.entries[30].uses == 3 && reverseOrder.entries[31].uses == 1);
+  assert(!reverseOrder.learn("mmmmmmmmmmmmm", german));
+  assert(isHistoryAction(stripToken({}, german, 350) | HISTORY_ACTION));
+  assert(!isHistoryAction(stripToken(learned, english, 350)));
+  assert(full.learn("low new", german) && full.valid());
+  assert(full.entries[30].uses == 3 && full.entries[31].uses == 1);
+  repeated.entries[0].word[History::MAX_BYTES] = 'x';
+  assert(!repeated.valid());
+  history.entries[0].language = static_cast<Language>(23);
+  assert(!history.valid());
 }

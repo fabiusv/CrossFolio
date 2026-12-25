@@ -157,9 +157,7 @@ void DessenAppActivity::openKeyboard() {
     return;
   }
 #if FREEINK_DEVICE_PICCO
-  // Only CrossFolio packages opt into the shared keyboard.
-  const auto dir = std::string_view(appPath).substr(0, appPath.rfind('/'));
-  if (dir.compare(dir.rfind('/') + 1, 11, "crossfolio-") == 0) kbd->enablePrediction();
+  if (crossfolio::allowsHistory(appPath, services->keyboardPrompt())) kbd->enablePrediction();
 #endif
   startActivityForResult(std::move(kbd), [this](const ActivityResult& result) {
     RenderLock lock;

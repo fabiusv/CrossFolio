@@ -11,6 +11,9 @@
 #include "HapticFeedback.h"
 #include "KeyboardLayoutSet.h"
 #if FREEINK_DEVICE_PICCO
+#include <Memory.h>
+
+#include "ConfirmationActivity.h"
 #include "extensions/keyboard/SuggestionStrip.h"
 #endif
 #include "MappedInputManager.h"
@@ -565,6 +568,33 @@ using crossfolio::LANGUAGE_WIDTH;
 using crossfolio::STRIP_HEIGHT;
 using crossfolio::STRIP_MARGIN;
 }  // namespace
+void KeyboardEntryActivity::enablePrediction() {
+  if (inputType != InputType::Text) return;
+  predictive = true;
+  history = makeUniqueNoThrow<crossfolio::History>();
+  if (history && !history->load()) history.reset();
+}
+
+void KeyboardEntryActivity::confirmClearHistory() {
+  auto dialog =
+      makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_KB_CLEAR_WORDS), tr(STR_KB_FORGET_BOTH));
+  if (!dialog) {
+    RenderLock lock;
+    clearFailed = true;
+    return;
+  }
+  startActivityForResult(std::move(dialog), [this](const ActivityResult& result) {
+    RenderLock lock;
+    shownStrip = 0;
+    pressedStrip = 0;
+    if (result.isCancelled) return;
+    clearFailed = !crossfolio::History::clear();
+    if (clearFailed) return;
+    history.reset();
+    history = makeUniqueNoThrow<crossfolio::History>();
+  });
+}
+
 bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   const uint32_t shown = shownStrip.load();
   const int top = crossfolio::stripTop(shown);
@@ -577,9 +607,15 @@ bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   if (x < kb.x + LANGUAGE_WIDTH) {
     predictionLanguage =
         language == crossfolio::Language::German ? crossfolio::Language::English : crossfolio::Language::German;
+  } else if (crossfolio::isHistoryAction(shown)) {
+    if (!text.empty() || cursorMode || (history && !history->entries[0].uses)) return true;
+    touchRouter.reset();
+    confirmClearHistory();
+    requestUpdate();
+    return true;
   } else {
     if (cursorPos != text.size() || symbols || shifted || cursorMode) return true;
-    const auto matches = crossfolio::predict(text, language);
+    const auto matches = crossfolio::predict(text, language, history.get());
     if (stripToken(matches, language, top) != shown) return true;
     const int i = x < kb.x + LANGUAGE_WIDTH + crossfolio::cellWidth(kb.width) ? 0 : 1;
     const auto* word = matches.words[i];
@@ -630,7 +666,7 @@ void KeyboardEntryActivity::loop() {
 #if FREEINK_DEVICE_PICCO
     if (predictive && tapped && !symbols && !shifted && gpio.lastTouchHeldMs() < TOUCH_LONG_PRESS_MS) {
       const auto next = shownStrip.load() && cursorPos == text.size()
-                            ? crossfolio::predict(text, predictionLanguage.load()).next
+                            ? crossfolio::predict(text, predictionLanguage.load(), history.get()).next
                             : char{0};
       tapX = crossfolio::letterTapX(interactions.publishedData(), interactions.publishedCount(), tapX, tapY, next,
                                     keyboardGap(UITheme::getInstance().getMetrics()));
@@ -1010,7 +1046,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   if (predictive && !cursorMode && kbRect.y - tipsTop >= STRIP_HEIGHT && kbRect.width > LANGUAGE_WIDTH) {
     const auto language = predictionLanguage.load();
     const auto matches = !shifted && !symbols && cursorPos == displayText.size()
-                             ? crossfolio::predict(displayText, language)
+                             ? crossfolio::predict(displayText, language, history.get())
                              : crossfolio::Matches{};
     const int y = kbRect.y - STRIP_HEIGHT;
     const int cellWidth = crossfolio::cellWidth(kbRect.width);
@@ -1022,12 +1058,19 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     };
     // These are ISO language codes, independent of the UI locale.
     draw(kbRect.x, LANGUAGE_WIDTH, language == crossfolio::Language::German ? "DE" : "EN");
-    for (int i = 0; i < 2; ++i) {
-      const int x = kbRect.x + LANGUAGE_WIDTH + i * cellWidth;
-      renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
-      draw(x, cellWidth, matches.words[i]);
-    }
     strip = stripToken(matches, language, y);
+    if (displayText.empty() && (!history || history->entries[0].uses)) {
+      const int x = kbRect.x + LANGUAGE_WIDTH;
+      renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
+      draw(x, kbRect.width - LANGUAGE_WIDTH, clearFailed ? tr(STR_KB_CLEAR_FAILED) : tr(STR_KB_CLEAR_WORDS));
+      strip |= crossfolio::HISTORY_ACTION;
+    } else {
+      for (int i = 0; i < 2; ++i) {
+        const int x = kbRect.x + LANGUAGE_WIDTH + i * cellWidth;
+        renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
+        draw(x, cellWidth, matches.words[i]);
+      }
+    }
   } else
 #endif
       if (kbRect.y - tipsTop >= tipsHeight) {
@@ -1129,6 +1172,14 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 }
 
 void KeyboardEntryActivity::onComplete(std::string text) {
+#if FREEINK_DEVICE_PICCO
+  if (history) {
+    RenderLock lock;
+    if (history->learn(text, predictionLanguage.load()) && !history->save()) {
+      LOG_ERR("KBD", "Word history write failed");
+    }
+  }
+#endif
   setResult(KeyboardResult{std::move(text)});
   finish();
 }
