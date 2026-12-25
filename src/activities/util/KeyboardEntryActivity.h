@@ -82,6 +82,7 @@ class KeyboardEntryActivity : public Activity {
   void applyCorrection();
   bool undoCorrection();
   bool handleSwipe();
+  void snapTouch(int& x, int& y) const;
   bool tapPrediction(int x, int y);
   GfxRenderer::Orientation entryOrientation = GfxRenderer::Orientation::Portrait;
   bool landscapeEntry() const;

@@ -1,10 +1,14 @@
 # CrossFolio for BOOX Picco
 
+[Current state, test results and next steps](docs/crossfolio-roadmap.md) · [First device checks](#device-checks-before-daily-use)
+
 CrossFolio is a downstream CrossPoint fork. Keep the upstream layout. Keep the upstream submodule pins, except `freeink-sdk`: it is two commits ahead at `0a463016` for the Picco tap accuracy fix. Return to the upstream pin once it contains that commit. Work on the local picco branch. Fetch upstream/develop for compatibility checks. Only the owner publishes changes or contributes upstream.
 
 ## Keyboard
 
-On Picco, every Dessen app and the bookmark names share one predictive keyboard. `profileFor()` in `src/extensions/keyboard/Corrector.h` sets the weights per app: Todo titles favour task words and learn from saved titles, other apps get the general profile. Dessen API 1 has no sensitivity flag, so prompts that mention a password, user, account, address, code or date in English or German get the ordinary keyboard. `profileFor()` lists the exact words. Native settings and search screens also keep it, because several password screens use plain text fields. Give a new app's credential prompt such a name.
+On Picco, Dessen apps and bookmark names share the native keyboard. Only Todo's **Task title** and **New title** prompts in `/plugins/crossfolio-todo/app.bin` use learned words. Todo notes and other general text fields can still be autocorrected. Native settings and search screens keep the ordinary keyboard.
+
+Dessen API 1 has no field-purpose flag. [The prompt filter](src/extensions/keyboard/Corrector.h) selects the ordinary keyboard for recognized prompts such as `PIN`. Other prompts normally get prediction without learning.
 
 The layout is QWERTY without umlaut keys, so ten wide keys fill each row. There is no number row: four taller rows use its height. Tap **?123** for digits. Suggestions and correction add the umlauts. Keys have 2-pixel gaps and 10 pixels of side padding on every Picco keyboard. A touch in a gap or beside the outer keys selects the nearest key. Touches are matched against the keys on the panel, so quick taps after shift or **?123** go to the key at the same position in the new layer. The other fields keep the layout chosen in the settings.
 
@@ -16,11 +20,11 @@ Tap **DE** or **EN** above the keys to change the prediction language until rest
 
 **Swipes.** On every Picco keyboard, a swipe up is Shift. A short swipe left deletes a letter, and one across half the keyboard deletes a word. The keys still work. A swipe up from the bottom row does not go Home here.
 
-**Hit areas.** Taps in a gap go to the nearest key. Slips on the device landed one row too low far more often than too high, so the first 12 pixels of a row belong to the row above (`PICCO_REACH`).
+**Hit areas.** On the predictive keyboard, a tap within 10 pixels of the side of a letter or space, in its top third or in its bottom ninth can go to the neighbour. `likelyKey()` weighs the distance against how well each letter follows the last two. The middle of a key always gives that key. The other keyboards and all other keys use fixed areas: a tap in a gap goes to the nearest key. Slips on the device landed one row too low far more often than too high, so the first 12 pixels of a row belong to the row above (`PICCO_REACH`).
 
 **Language data.** `build_model.py` in `src/extensions/keyboard` makes `de.bin` and `en.bin` and lists its inputs. Sources and licenses are in `licenses/keyboard-models.txt`. Both files are memory-mapped flash. The first use copies the two word lists, about 600 KB, to PSRAM until restart, because searching them there is faster.
 
-### Keyboard 0.2 and privacy
+### Local learning and clearing history
 
 Pressing **OK** in an eligible field counts each word once, even if Todo later fails to save. Back cancels without learning. Words used in two confirmed titles are favoured. The typed letters and the sentence decide the order. Words with low counts are replaced first when the slots are full. The language selected at OK applies to the whole title. Suggestions only match the selected language. Both languages share the 32 slots. When a counter reaches its limit, the keyboard halves all counts to favor more recent use. The built-in words remain available offline.
 
@@ -59,7 +63,7 @@ git fetch upstream develop:refs/remotes/upstream/develop
 python3 applications/ci/check_dependencies.py
 ```
 
-For an offline integration test, put `eink-qemu` 0.12.2 on PATH and run `python3 applications/ci/picco_keyboard.py` after both builds. It boots the full firmware with a fresh virtual SD card, checks short taps and holds between K and L, types a burst without waiting for each repaint, then checks both languages and task persistence. The second half verifies that a word appears after two confirmations, survives reboot and disappears after clearing. A note edit must leave history empty. The script prints the run directory under the ignored app build folder. Its screenshots and refresh counts help catch regressions. Use real hardware to measure typing speed and ghosting.
+For an offline integration test, put `eink-qemu` 0.12.2 on PATH and run `python3 applications/ci/picco_keyboard.py` after both builds. It boots the full firmware with a fresh virtual SD card and exercises rapid typing, key edges, swipes, sentence correction, undo, punctuation, both languages and task persistence. It checks that a learned word survives reboot and disappears after clearing. A note edit can be corrected but must leave history empty. The script prints the run directory under the ignored app build folder. Use real hardware to measure typing speed and ghosting.
 
 The desktop runner has an ASCII-only snapshot font. It draws boxes for non-ASCII characters. Unicode persistence and keyboard matching have separate tests. Verify actual glyphs on the device. XPUI's standard navigation bar differs from the optional Dessen bar spacing guideline. The snapshots use the standard XPUI layout.
 
@@ -72,6 +76,18 @@ The Picco development image is for the Picco app partition only. Keep an indepen
 ## Work log
 
 Add the newest entry first.
+
+### 2026-12-25 — Picco installation and review through `6eb38142`
+
+- Installed Todo 0.1.0 at `/plugins/crossfolio-todo/` on the Picco. Verified the executable, icon and manifest against the tested package. Enabled Plugins and safely ejected the drive. The Todo binary is unchanged across the three later firmware commits.
+- Reviewed rotation, the new correction models and the handoff fixes. The prior keyboard's prediction-based letter edges have been replaced by geometric hit areas and word-level correction. The current commit's real-device typing results remain open.
+- See the [CrossFolio roadmap](docs/crossfolio-roadmap.md) for what has been tested, what needs fixing and how to repeat the hardware checks. Older work-log entries describe the builds available at the time.
+
+### 2026-12-25: hit areas that follow the text
+
+- The previous keyboard version had replaced the older prediction in the gaps between letters with fixed areas. This brings it back for all four sides of a key.
+- Checked with simulated fingers on 1,000 unseen sentences, with a miss pattern estimated from one screenshot: wrong taps fell from 3.4 to 1.8 in 100, and wrong words after correction from 4.9 to 3.9 in 100. It also helped for careful, sloppy and drift-free fingers and for names the dictionary lacks. About 3 in 1,000 taps that were right before are now wrong. Larger areas without prediction barely helped.
+- The unit test, the Picco build and the emulator keyboard test pass. Not checked: real fingers, and no handoff review of this change.
 
 ### 2026-12-25: fixes from the handoff reviews
 

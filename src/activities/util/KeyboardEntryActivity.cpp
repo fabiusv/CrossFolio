@@ -764,6 +764,15 @@ bool KeyboardEntryActivity::handleSwipe() {
   return true;
 }
 
+void KeyboardEntryActivity::snapTouch(int& x, int& y) const {
+  const auto* keys = interactions.publishedData();
+  const size_t count = interactions.publishedCount();
+  if (!predictive) return crossfolio::snapToKey(keys, count, PICCO_KEY_GAP, PICCO_REACH, x, y);
+  const crossfolio::NextLetter next(crossfolio::modelFor(predictionLanguage.load()),
+                                    std::string_view(text).substr(0, cursorPos));
+  crossfolio::likelyKey(keys, count, PICCO_KEY_GAP, PICCO_REACH, next, x, y);
+}
+
 bool KeyboardEntryActivity::tapPrediction(int x, int y) {
   const uint32_t shown = shownStrip.load();
   const int top = crossfolio::stripTop(shown);
@@ -840,9 +849,7 @@ void KeyboardEntryActivity::loop() {
   if (!cursorMode && interactionsReady) {
     const bool pressedDown = mappedInput.wasScreenTouchDown(tx, ty);
 #if FREEINK_DEVICE_PICCO
-    if (pressedDown)
-      crossfolio::snapToKey(interactions.publishedData(), interactions.publishedCount(), PICCO_KEY_GAP, PICCO_REACH, tx,
-                            ty);
+    if (pressedDown) snapTouch(tx, ty);
 #endif
     int tapX = 0;
     int tapY = 0;
@@ -852,9 +859,7 @@ void KeyboardEntryActivity::loop() {
     const bool inContact = mappedInput.isScreenTouchHeld(hx, hy);
 
 #if FREEINK_DEVICE_PICCO
-    if (tapped)
-      crossfolio::snapToKey(interactions.publishedData(), interactions.publishedCount(), PICCO_KEY_GAP, PICCO_REACH,
-                            tapX, tapY);
+    if (tapped) snapTouch(tapX, tapY);
 #endif
     const fui::TouchHoldRouter::Result result =
         touchRouter.update(interactions, pressedDown, static_cast<int16_t>(tx), static_cast<int16_t>(ty), tapped,

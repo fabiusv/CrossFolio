@@ -10,9 +10,10 @@ FIRMWARE = ROOT / ".pio/build/picco"
 BUILD = ROOT / "applications/crossfolio-todo/build"
 PLUGIN = BUILD / "plugin/crossfolio-todo"
 
-# Portrait, 480 x 800, stock theme. The K/L gap is at x=393.
+# Portrait, 480 x 800, stock theme. The K/L gap is at x=393, where "abho" makes L likelier.
+# EDGE is the last part of K that always gives K.
 ADD, SAVE, SUGGEST = "95,764", "420,750", "148,442"
-GAP, EDGE, BACKSPACE = "393,593", "390,593", "426,669"
+GAP, EDGE, BACKSPACE = "393,593", "381,593", "426,669"
 ABHO = ["56,593", "286,669", "286,593", "401,517"]
 # Shift, then letters while the panel still shows the previous layer.
 HALLO_WELT = ["53,669", "284,593", "64,593", "416,593", "416,593", "393,517", "235,745",

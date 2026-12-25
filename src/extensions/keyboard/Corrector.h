@@ -62,6 +62,36 @@ inline Vocabulary vocabularyFor(const Profile& profile, const Model& model, cons
   return out;
 }
 
+// Which letter is likely after `text`, for likelyKey().
+class NextLetter {
+ public:
+  NextLetter(const Model& model, std::string_view text) : model(model) {
+    std::string latin;
+    // The last two letters take at most four bytes. Cut characters are skipped.
+    text = text.substr(text.size() > 4 ? text.size() - 4 : 0);
+    while (!text.empty() && (static_cast<uint8_t>(text[0]) & 0xC0) == 0x80) text.remove_prefix(1);
+    if (!toLatin(text, latin)) return;
+    for (const char c : latin) {
+      a = b;
+      b = code(static_cast<uint8_t>(c));
+      if (!b) a = 0;
+    }
+  }
+  int operator()(int value) const {
+    if (value != ' ' && (value < 'A' || value > 'z' || !code(static_cast<uint8_t>(value)))) return -1;
+    return model.letterCost(a, b, code(static_cast<uint8_t>(value)));
+  }
+
+ private:
+  static int code(uint8_t c) {
+    const char f = foldLetter(c);
+    return f >= 'a' && f <= 'z' ? f - 'a' + 1 : 0;
+  }
+  const Model& model;
+  int a = 0;
+  int b = 0;
+};
+
 // Follows the words of one text field. After each finished word it picks the
 // likeliest sentence, so a later word can still repair an earlier one.
 class Corrector {

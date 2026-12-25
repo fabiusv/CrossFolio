@@ -141,6 +141,22 @@ int main() {
   assert(margins[0].rect.contains(lowX, lowY));
   assert(!snapped(30, 200) && !snapped(30, 85) && !snapped(30, 12, 0));
 
+  // Near an edge the letter that fits wins, the middle of a key never changes.
+  const Key letterKeys[] = {
+      {{0, 0, 42}, 'e'}, {{44, 0, 42}, 'r'}, {{0, 42, 42}, 'd'}, {{44, 42, 42}, 'f'}, {{88, 42, 42}, -1}};
+  const auto typed = [&](std::string_view before, int x, int y) {
+    likelyKey(letterKeys, 5, 2, 12, NextLetter(en, before), x, y);
+    for (const auto& key : letterKeys)
+      if (key.rect.contains(x, y)) return key.value;
+    return 0;
+  };
+  assert(typed("th", 43, 30) == 'e' && typed("th", 47, 30) == 'e' && typed("wo", 43, 30) == 'r');
+  assert(typed("wo", 40, 30) == 'r' && typed("an", 21, 52) == 'd');
+  for (const char* before : {"", "th", "wo", "für", "ü", "a1", "x "})
+    assert(typed(before, 21, 30) == 'e' && typed(before, 65, 30) == 'r' && typed(before, 65, 72) == 'f');
+  assert(typed("th", 100, 70) == -1 && typed("th", 300, 300) == 0);
+  assert(NextLetter(en, "")(-1) < 0 && NextLetter(en, "")('1') < 0 && NextLetter(en, "th")('E') >= 0);
+
   // Quick taps after shift or ?123 still see the old layer on the panel.
   struct Row {
     const Key* keys;

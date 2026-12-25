@@ -185,13 +185,16 @@ class Model {
     return UNKNOWN;
   }
 
+  // How badly letter `c` fits after `a` and `b`. 1 to 26, or 0 for the end or start of a word.
+  int letterCost(int a, int b, int c) const { return letters[(a * 27 + b) * 27 + c]; }
+
   int unknownCost(std::string_view word) const {
     int a = 0, b = 0, total = 0;
     for (size_t i = 0; i <= word.size(); ++i) {
       const char c = i < word.size() ? foldLetter(static_cast<uint8_t>(word[i])) : '`';
       if (c < '`' || c > 'z') continue;
       const int code = c - '`';
-      total += letters[(a * 27 + b) * 27 + code];
+      total += letterCost(a, b, code);
       a = b;
       b = code;
     }
