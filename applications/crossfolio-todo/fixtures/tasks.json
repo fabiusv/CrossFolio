@@ -1,0 +1,8 @@
+{"revision":1,"next":7,"tasks":[
+{"id":1,"title":"Pick up the parcel","notes":"Bring ID","due":"today"},
+{"id":2,"title":"Return library books","notes":"Stadtbibliothek","due":"today"},
+{"id":3,"title":"Call Max","notes":"","due":"today"},
+{"id":4,"title":"Plan the weekend","notes":"","due":""},
+{"id":5,"title":"Buy coffee","notes":"Whole beans","due":""},
+{"id":6,"title":"Morning walk","notes":"","due":"today","done":true}
+]}

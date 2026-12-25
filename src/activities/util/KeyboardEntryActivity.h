@@ -27,6 +27,9 @@ class KeyboardEntryActivity : public Activity {
         maxLength(maxLength),
         inputType(inputType) {}
 
+#if FREEINK_DEVICE_PICCO
+  void enablePrediction() { predictive = inputType == InputType::Text; }
+#endif
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -39,6 +42,12 @@ class KeyboardEntryActivity : public Activity {
   size_t maxLength;
   InputType inputType;
   bool passwordVisible = false;
+#if FREEINK_DEVICE_PICCO
+  bool predictive = false;
+  std::atomic<uint32_t> shownStrip{0};
+  uint32_t pressedStrip = 0;
+  bool tapPrediction(int x, int y);
+#endif
 
   ButtonNavigator buttonNavigator;
 

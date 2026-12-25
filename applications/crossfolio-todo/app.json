@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "Todo",
+  "description": "Offline tasks for CrossFolio",
+  "id": "io.github.fabiusv.crossfolio.todo",
+  "version": "0.1.0",
+  "authors": [
+    "fabiusv"
+  ],
+  "icon": "crossfolio-todo.png",
+  "requires": [
+    "touch",
+    "psram"
+  ]
+}

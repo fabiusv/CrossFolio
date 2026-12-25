@@ -10,6 +10,9 @@
 
 #include "HapticFeedback.h"
 #include "KeyboardLayoutSet.h"
+#if FREEINK_DEVICE_PICCO
+#include "extensions/keyboard/SuggestionStrip.h"
+#endif
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -141,6 +144,12 @@ void KeyboardEntryActivity::onEnter() {
   // The key only earns its slot in the bottom row with somewhere to go.
   const uint16_t enabledLayouts = keyboard_layouts::enabled();
   showLangKey = (enabledLayouts & (enabledLayouts - 1)) != 0;
+#if FREEINK_DEVICE_PICCO
+  if (predictive) {
+    layoutId = fui::KeyboardLayoutId::QwertzDe;
+    showLangKey = false;
+  }
+#endif
   shifted = false;
   symbols = false;
   urlPanel = false;
@@ -548,10 +557,50 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
                    static_cast<int16_t>(hasTouch ? pageHeight - y : height)};
 }
 
+#if FREEINK_DEVICE_PICCO
+namespace {
+// Session-only language choice, independent of the physical key positions.
+std::atomic<crossfolio::Language> predictionLanguage{crossfolio::Language::German};
+using crossfolio::LANGUAGE_WIDTH;
+using crossfolio::STRIP_HEIGHT;
+using crossfolio::STRIP_MARGIN;
+}  // namespace
+bool KeyboardEntryActivity::tapPrediction(int x, int y) {
+  const uint32_t shown = shownStrip.load();
+  const int top = crossfolio::stripTop(shown);
+  if (!shown || y < top || y >= top + STRIP_HEIGHT) return false;
+  if (!crossfolio::sameFrame(pressedStrip, shown)) return true;
+  const auto kb = keyboardRect();
+  if (top + STRIP_HEIGHT != kb.y || x < kb.x || x >= kb.right()) return false;
+  const auto language = predictionLanguage.load();
+  if (crossfolio::stripLanguage(shown) != language) return true;
+  if (x < kb.x + LANGUAGE_WIDTH) {
+    predictionLanguage =
+        language == crossfolio::Language::German ? crossfolio::Language::English : crossfolio::Language::German;
+  } else {
+    if (cursorPos != text.size() || symbols || shifted || cursorMode) return true;
+    const auto matches = crossfolio::predict(text, language);
+    if (stripToken(matches, language, top) != shown) return true;
+    const int i = x < kb.x + LANGUAGE_WIDTH + crossfolio::cellWidth(kb.width) ? 0 : 1;
+    const auto* word = matches.words[i];
+    if (!word || renderer.getTextWidth(SMALL_FONT_ID, word) + 2 * STRIP_MARGIN > crossfolio::cellWidth(kb.width))
+      return true;
+    insertUtf8(word + matches.typed);
+  }
+  touchRouter.reset();
+  requestUpdate();
+  return true;
+}
+#endif
+
 void KeyboardEntryActivity::loop() {
   int tx = 0;
   int ty = 0;
 
+#if FREEINK_DEVICE_PICCO
+  if (predictive && mappedInput.wasScreenTouchPressed(tx, ty)) pressedStrip = shownStrip.load();
+  if (predictive && mappedInput.wasScreenTapped(tx, ty) && tapPrediction(tx, ty)) return;
+#endif
   size_t touchedCursorPos = 0;
   if (mappedInput.wasScreenTapped(tx, ty) && cursorPositionFromPoint(tx, ty, touchedCursorPos)) {
     haptic_feedback::touchAction();
@@ -582,15 +631,29 @@ void KeyboardEntryActivity::loop() {
         touchRouter.update(interactions, pressedDown, static_cast<int16_t>(tx), static_cast<int16_t>(ty), tapped,
                            static_cast<int16_t>(tapX), static_cast<int16_t>(tapY), inContact, millis());
     if (result.event) {
-      syncSelectionToValue(result.event.value);
-      if (activateValue(result.event.value, result.event.longPress)) {
+      auto value = result.event.value;
+#if FREEINK_DEVICE_PICCO
+      if (predictive && shownStrip.load() && tapped && !result.event.longPress && !symbols && !shifted &&
+          cursorPos == text.size()) {
+        const auto matches = crossfolio::predict(text, predictionLanguage.load());
+        value = crossfolio::resolveTap(interactions.publishedData(), interactions.publishedCount(), value, tapX, tapY,
+                                       matches.next, keyboardGap(UITheme::getInstance().getMetrics()));
+      }
+#endif
+      syncSelectionToValue(value);
+      if (activateValue(value, result.event.longPress)) {
         haptic_feedback::touchAction(result.event.longPress);
         requestUpdate();
       }
       return;
     }
     if (result.activeChanged) {
+#if FREEINK_DEVICE_PICCO
+      // Keep hold routing but skip transient key highlights while typing.
+      if (!predictive) requestUpdate();
+#else
       requestUpdate();
+#endif
     }
     if (pressedDown || tapped) {
       return;
@@ -941,7 +1004,32 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // Reserve cursor instructions even for an empty field; passwords need a second row.
   const int tipsTop = underlineBottom + (cursorMode ? (isPassword ? 2 : 1) * tipsLh : 0);
 
-  if (kbRect.y - tipsTop >= tipsHeight) {
+#if FREEINK_DEVICE_PICCO
+  uint32_t strip = 0;
+  if (predictive && !cursorMode && kbRect.y - tipsTop >= STRIP_HEIGHT && kbRect.width > LANGUAGE_WIDTH) {
+    const auto language = predictionLanguage.load();
+    const auto matches = !shifted && !symbols && cursorPos == displayText.size()
+                             ? crossfolio::predict(displayText, language)
+                             : crossfolio::Matches{};
+    const int y = kbRect.y - STRIP_HEIGHT;
+    const int cellWidth = crossfolio::cellWidth(kbRect.width);
+    const auto draw = [&](int x, int width, const char* label) {
+      if (!label) return;
+      const int w = renderer.getTextWidth(SMALL_FONT_ID, label);
+      if (w + 2 * STRIP_MARGIN <= width)
+        renderer.drawText(SMALL_FONT_ID, x + (width - w) / 2, y + (STRIP_HEIGHT - tipsLh) / 2, label);
+    };
+    // These are ISO language codes, independent of the UI locale.
+    draw(kbRect.x, LANGUAGE_WIDTH, language == crossfolio::Language::German ? "DE" : "EN");
+    for (int i = 0; i < 2; ++i) {
+      const int x = kbRect.x + LANGUAGE_WIDTH + i * cellWidth;
+      renderer.drawLine(x, y + 8, x, y + STRIP_HEIGHT - 8);
+      draw(x, cellWidth, matches.words[i]);
+    }
+    strip = stripToken(matches, language, y);
+  } else
+#endif
+      if (kbRect.y - tipsTop >= tipsHeight) {
     int y = tipsTop + (kbRect.y - tipsTop - tipsHeight) / 2;
     drawTip(tr(STR_KB_TIPS), y);
     y += tipsLh;
@@ -997,6 +1085,12 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   fui::Frame<56> frame(target, device, noInput, interactions);
 
   fui::KeyboardProps props;
+#if FREEINK_DEVICE_PICCO
+  if (predictive) {
+    props.keyStyles = fui::defaultKeyStyles();
+    props.keyStyles.active = props.keyStyles.normal;
+  }
+#endif
   const fui::KeyboardLayout& layout = currentLayout();
   props.layout = &layout;
   props.keyAction = ACTION_KEY;  // one action id; loop() dispatches on key value
@@ -1028,6 +1122,9 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   GUI.drawSideButtonHints(renderer, ">", "<");
 
   renderer.displayBuffer();
+#if FREEINK_DEVICE_PICCO
+  shownStrip = strip;
+#endif
 }
 
 void KeyboardEntryActivity::onComplete(std::string text) {

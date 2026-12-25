@@ -1,0 +1,14 @@
+button 16,354 160x50 | Complete
+text 79,16 115x34 | 0 pending
+text 16,240 128x34 | 2025-11-24
+text 41,427 54x34 | Back
+text 16,126 94x34 | Bring ID
+text 279,297 58x34 | Clear
+text 41,362 110x34 | Complete
+text 167,297 54x34 | Date
+text 153,427 75x34 | Delete
+text 194,183 102x34 | Edit note
+text 16,77 202x34 | Pick up the parcel
+text 41,183 93x34 | Rename
+text 16,16 51x34 | Task
+text 41,297 68x34 | Today

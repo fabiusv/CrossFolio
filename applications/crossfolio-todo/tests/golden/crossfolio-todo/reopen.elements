@@ -1,0 +1,13 @@
+button 16,741 168x50 | + Add task
+text 41,749 118x34 | + Add task
+text 86,16 115x34 | 1 pending
+text 214,320 49x34 | 2 / 2
+text 93,166 120x34 | Buy coffee
+text 283,85 62x34 | Done
+text 41,85 66x34 | Inbox
+text 320,749 119x34 | Mock sync
+text 93,247 155x34 | Morning walk
+text 385,328 54x34 | Next
+text 41,328 51x34 | Prev
+text 161,85 68x34 | Today
+text 16,16 58x34 | Todo

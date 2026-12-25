@@ -1,0 +1,7 @@
+button 151,175 125x50 | Delete
+text 79,16 115x34 | 0 pending
+text 41,183 75x34 | Cancel
+text 176,183 75x34 | Delete
+text 16,126 186x34 | Delete this task?
+text 16,77 202x34 | Pick up the parcel
+text 16,16 51x34 | Task

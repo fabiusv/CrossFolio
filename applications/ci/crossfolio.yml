@@ -1,0 +1,65 @@
+name: CrossFolio
+on:
+  push:
+    branches: [picco]
+  pull_request:
+    branches: [picco]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 7 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["locked","candidate"]' || '["locked"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Simulate the CrossPoint merge in this disposable checkout
+        if: matrix.mode == 'candidate'
+        run: |
+          git fetch https://github.com/crosspoint-reader/crosspoint-reader.git develop:refs/remotes/upstream/develop
+          git -c user.email=ci@localhost -c user.name=CI merge --no-commit --no-ff upstream/develop
+      - name: Check pinned firmware dependencies
+        run: git submodule update --init --recursive
+      - name: Install checked Dessen CLI 0.3.0
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://github.com/Free-Ink/dessen-cli/releases/download/v0.3.0/dsn-x86_64-unknown-linux-gnu.tar.gz -o dsn.tar.gz
+          echo 'd630917fd0daea3ab908613841673599475d5ef88729dc86c9c8ba907cf5c4a3  dsn.tar.gz' | sha256sum -c -
+          tar xzf dsn.tar.gz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Try current XPUI revisions without publishing them
+        if: matrix.mode == 'candidate'
+        working-directory: applications/crossfolio-todo
+        run: |
+          cargo update -p xpui -p xpui-chrome -p xpui-dessen
+          git diff -- Cargo.lock
+      - name: Keyboard, Rust, screen snapshots and memory
+        run: bash applications/ci/test.sh
+      - name: Compile BOOX Picco firmware
+        run: |
+          python3 -m venv "$RUNNER_TEMP/core"
+          source "$RUNNER_TEMP/core/bin/activate"
+          pip install https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip pyyaml pillow uv
+          pio run -e picco -j 4
+  updates:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git fetch https://github.com/crosspoint-reader/crosspoint-reader.git develop:refs/remotes/upstream/develop
+          python3 applications/ci/check_dependencies.py

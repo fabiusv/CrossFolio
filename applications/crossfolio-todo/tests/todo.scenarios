@@ -1,0 +1,24 @@
+app = crossfolio-todo
+manifest = app.json
+sizes = 480x800
+walk inbox board=touch expect="Pick up the parcel" :
+walk done board=touch expect="Morning walk" : @Done
+walk detail board=touch expect="Bring ID" : @"Pick up the parcel"
+walk next board=touch expect="Buy coffee" : @Next
+walk today board=touch expect="Call Max" : @Today
+walk add board=touch fs=empty expect="Visit Berlin" : @"+ Add task" "type:Visit Berlin"
+walk complete board=touch fs=empty expect="Pick up the parcel" : @"Pick up the parcel" @Complete @Done
+walk note board=touch fs=empty expect="Passport" : @"Pick up the parcel" @"Edit note" type:Passport
+walk remove board=touch fs=empty expect="Delete this task?" : @"Pick up the parcel" @Delete
+walk sync board=touch fs=empty expect="Mock synced" : @"Mock sync"
+walk recovered board=touch fs=fixtures/full expect="Recovered" :
+walk loaded board=touch fs=fixtures/full expect="Saved locally" : t40,180
+walk toggle board=touch fs=empty expect="Pick up the parcel" : t40,180 @Done
+walk rename board=touch fs=empty expect="Office" : @"Call Max" @Rename type:Office
+walk invalid-date board=touch fs=empty expect="Use YYYY-MM-DD" : @"Call Max" @Date type:2026-02-29
+walk delete board=touch fs=empty expect="Saved locally" : @"Call Max" @Delete @Delete
+walk damaged board=touch fs=fixtures/lost expect="Check SD card" :
+walk denied board=touch fs=fixtures/lost expect="Read only" : @"+ Add task"
+walk offline board=touch expect="Read only" : @"Mock sync"
+walk valid-date board=touch fs=empty expect="2028-02-29" : @"Call Max" @Date type:2028-02-29
+walk reopen board=touch fs=empty expect="Morning walk" : @Done t40,180 @Inbox @Next

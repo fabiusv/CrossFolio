@@ -1,0 +1,23 @@
+button 16,741 168x50 | + Add task
+text 41,749 118x34 | + Add task
+text 214,482 49x34 | 1 / 6
+text 283,85 62x34 | Done
+text 41,85 66x34 | Inbox
+text 320,749 119x34 | Mock sync
+text 385,490 54x34 | Next
+text 41,490 51x34 | Prev
+text 86,16 121x34 | Recovered
+text 93,149 358x34 | Review the agenda and confirm
+text 93,230 358x34 | Review the agenda and confirm
+text 93,311 358x34 | Review the agenda and confirm
+text 93,392 358x34 | Review the agenda and confirm
+text 161,85 68x34 | Today
+text 16,16 58x34 | Todo
+text 93,183 373x34 | appointments for the coming we
+text 93,264 373x34 | appointments for the coming we
+text 93,345 373x34 | appointments for the coming we
+text 93,426 373x34 | appointments for the coming we
+text 466,183 14x34 | …
+text 466,264 14x34 | …
+text 466,345 14x34 | …
+text 466,426 14x34 | …
