@@ -1,5 +1,6 @@
 #include "RecentBooksStore.h"
 
+#include <FsHelpers.h>
 #include <HalStorage.h>
 #include <Logging.h>
 
@@ -38,6 +39,12 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
 
 void RecentBooksStore::addBook(const std::string& path, const std::string& title, const std::string& author,
                                const std::string& coverBmpPath) {
+#if FREEINK_DEVICE_PICCO
+  // Paper downloads use the book reader but must not displace books in Recents.
+  constexpr std::string_view articles = "/plugins/crossfolio-home/articles/";
+  if (FsHelpers::equalsIgnoreAsciiCase(std::string_view(path).substr(0, articles.size()), articles)) return;
+#endif
+
   // Drop stale entries first so a new add can't evict a valid book in their stead.
   pruneMissing();
 
