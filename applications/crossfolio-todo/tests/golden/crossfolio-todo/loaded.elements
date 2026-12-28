@@ -1,23 +1,33 @@
-button 16,741 168x50 | + Add task
-text 41,749 118x34 | + Add task
-text 214,482 49x34 | 1 / 6
-text 283,85 62x34 | Done
-text 41,85 66x34 | Inbox
-text 320,749 119x34 | Mock sync
-text 385,490 54x34 | Next
-text 41,490 51x34 | Prev
-text 93,149 358x34 | Review the agenda and confirm
-text 93,230 358x34 | Review the agenda and confirm
-text 93,311 358x34 | Review the agenda and confirm
-text 93,392 358x34 | Review the agenda and confirm
-text 86,16 143x34 | Saved locally
-text 161,85 68x34 | Today
-text 16,16 58x34 | Todo
-text 93,183 373x34 | appointments for the coming we
-text 93,264 373x34 | appointments for the coming we
-text 93,345 373x34 | appointments for the coming we
-text 93,426 373x34 | appointments for the coming we
-text 466,183 14x34 | …
-text 466,264 14x34 | …
-text 466,345 14x34 | …
-text 466,426 14x34 | …
+text 227,675 25x18 | 1 / 5
+text 96,234 64x18 | 2026-12-25
+text 96,322 64x18 | 2026-12-25
+text 96,410 64x18 | 2026-12-25
+text 96,498 64x18 | 2026-12-25
+text 96,586 64x18 | 2026-12-25
+text 174,234 273x18 | Check travel times and send the updated mee
+text 174,322 273x18 | Check travel times and send the updated mee
+text 174,410 273x18 | Check travel times and send the updated mee
+text 174,498 273x18 | Check travel times and send the updated mee
+text 174,586 273x18 | Check travel times and send the updated mee
+text 354,128 62x34 | Done
+text 60,128 66x34 | Inbox
+text 356,739 63x18 | Mock sync
+text 328,667 54x34 | Next
+text 96,199 336x34 | Review the agenda and confir
+text 96,287 336x34 | Review the agenda and confir
+text 96,375 336x34 | Review the agenda and confir
+text 96,463 336x34 | Review the agenda and confir
+text 96,551 336x34 | Review the agenda and confir
+text 36,739 76x18 | Saved locally
+text 188,42 103x43 | Tasks
+text 205,128 68x34 | Today
+text 432,199 18x34 | …
+text 447,234 9x18 | …
+text 432,287 18x34 | …
+text 447,322 9x18 | …
+text 432,375 18x34 | …
+text 447,410 9x18 | …
+text 432,463 18x34 | …
+text 447,498 9x18 | …
+text 432,551 18x34 | …
+text 447,586 9x18 | …

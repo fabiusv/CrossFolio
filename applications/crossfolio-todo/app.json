@@ -3,7 +3,7 @@
   "title": "Todo",
   "description": "Offline tasks for CrossFolio",
   "id": "io.github.fabiusv.crossfolio.todo",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "authors": [
     "fabiusv"
   ],

@@ -1,9 +1,10 @@
-use crate::model::{CAP, State, date};
-use alloc::{format, string::String, vec};
-use xpui_dessen::{
-    files,
-    system::{dsn_clock, dsn_fs_app_dir, dsn_fs_list, dsn_fs_read, dsn_fs_write, dsn_text_input},
+// Also compiled into crossfolio-home, which completes tasks from the dashboard.
+use crate::{
+    folder,
+    model::{CAP, State, date},
+    sys::{dsn_clock, dsn_fs_list, dsn_fs_read, dsn_fs_write, dsn_text_input},
 };
+use alloc::{format, string::String, vec};
 const SLOTS: [&str; 2] = ["tasks-a.dat", "tasks-b.dat"];
 pub fn today() -> String {
     let mut b = [0; 8];
@@ -19,7 +20,7 @@ pub fn today() -> String {
     if date(&s) { s } else { String::new() }
 }
 pub fn input(prompt: &str, limit: usize) -> Result<String, &'static str> {
-    let mut buf = [0; 121];
+    let mut buf = [0; 201];
     let n = dsn_text_input(prompt.as_bytes(), &mut buf[..limit + 1]);
     if n == -1 {
         return Err("Cancelled");
@@ -37,13 +38,8 @@ pub fn load(today: &str) -> (State, &'static str, bool) {
     let mut data = vec![0; CAP];
     let mut damaged = false;
     let mut readonly = false;
-    let mut dir = [0u8; 256];
-    let length = dsn_fs_app_dir(&mut dir);
-    let list = if length > 0 {
-        dsn_fs_list(&dir[..length as usize], &mut data)
-    } else {
-        -1
-    };
+    let dir = folder();
+    let list = dsn_fs_list(dir.as_bytes(), &mut data);
     let exists = SLOTS.map(|name| {
         list > 0
             && data[..list as usize]
@@ -54,10 +50,7 @@ pub fn load(today: &str) -> (State, &'static str, bool) {
         readonly = true
     }
     for (i, name) in SLOTS.into_iter().enumerate() {
-        let Ok(path) = files::config(name) else {
-            continue;
-        };
-        let n = dsn_fs_read(&path, &mut data);
+        let n = dsn_fs_read(format!("{dir}/{name}").as_bytes(), &mut data);
         if n < 0 {
             readonly |= exists[i];
             continue;
@@ -94,11 +87,16 @@ pub fn load(today: &str) -> (State, &'static str, bool) {
         None => (State::fixture(today), "Demo tasks", readonly),
     }
 }
-pub fn save(s: &State) -> Result<(), &'static str> {
+/// Saves a changed copy as the next revision.
+pub fn commit(next: &mut State) -> Result<(), &'static str> {
+    next.revision = next.revision.checked_add(1).ok_or("Revision limit")?;
+    save(next)
+}
+fn save(s: &State) -> Result<(), &'static str> {
     let mut data = vec![0; CAP];
     let n = s.encode(&mut data).ok_or("Storage limit")?;
-    let path = files::config(SLOTS[(s.revision % 2) as usize]).map_err(|_| "No SD path")?;
-    if dsn_fs_write(&path, &data[..n]) != 0 {
+    let path = format!("{}/{}", folder(), SLOTS[(s.revision % 2) as usize]);
+    if dsn_fs_write(path.as_bytes(), &data[..n]) != 0 {
         return Err("Save failed");
     }
     Ok(())

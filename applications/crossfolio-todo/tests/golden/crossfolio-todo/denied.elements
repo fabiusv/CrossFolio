@@ -1,9 +1,7 @@
-button 16,741 168x50 | + Add task
-text 41,749 118x34 | + Add task
-text 283,85 62x34 | Done
-text 41,85 66x34 | Inbox
-text 320,749 119x34 | Mock sync
-text 16,158 157x34 | No tasks here
-text 86,16 111x34 | Read only
-text 161,85 68x34 | Today
-text 16,16 58x34 | Todo
+text 354,128 62x34 | Done
+text 60,128 66x34 | Inbox
+text 356,632 63x18 | Mock sync
+text 36,632 59x18 | Read only
+text 134,245 212x34 | Tap + to add a task
+text 188,42 103x43 | Tasks
+text 205,128 68x34 | Today

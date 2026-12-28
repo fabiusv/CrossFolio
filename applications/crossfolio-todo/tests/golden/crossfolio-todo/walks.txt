@@ -19,3 +19,22 @@ denied denied waiting
 offline offline waiting
 valid-date valid-date waiting
 reopen reopen waiting
+wide-row wide-row waiting
+note-tap detail waiting
+held held waiting
+undo undo waiting
+refresh refresh waiting
+final-row final-row waiting
+long-detail long-detail waiting
+multiple multiple waiting
+full-last full-last waiting
+today-add today-add waiting
+held-add held-add waiting
+held-sync held-sync waiting
+held-page held-page waiting
+held-undo held-undo waiting
+readonly-toggle offline waiting
+held-today held-today waiting
+held-done held-done waiting
+leave inbox [exit 0]
+leave-swipe inbox [exit 0]

@@ -1,15 +1,17 @@
-button 16,741 168x50 | + Add task
-text 41,749 118x34 | + Add task
-text 214,482 49x34 | 1 / 2
-text 93,328 94x34 | Call Max
-text 283,85 62x34 | Done
-text 41,85 66x34 | Inbox
-text 320,749 119x34 | Mock sync
-text 86,16 148x34 | Mock synced
-text 385,490 54x34 | Next
-text 93,166 202x34 | Pick up the parcel
-text 93,409 203x34 | Plan the weekend
-text 41,490 51x34 | Prev
-text 93,247 232x34 | Return library books
-text 161,85 68x34 | Today
-text 16,16 58x34 | Todo
+text 172,234 48x18 | Bring ID
+text 96,551 120x34 | Buy coffee
+text 96,375 94x34 | Call Max
+text 354,128 62x34 | Done
+text 96,234 62x18 | Due today
+text 96,322 62x18 | Due today
+text 96,410 62x18 | Due today
+text 60,128 66x34 | Inbox
+text 356,739 63x18 | Mock sync
+text 36,739 78x18 | Mock synced
+text 96,199 202x34 | Pick up the parcel
+text 96,473 203x34 | Plan the weekend
+text 96,287 232x34 | Return library books
+text 172,322 92x18 | Stadtbibliothek
+text 188,42 103x43 | Tasks
+text 205,128 68x34 | Today
+text 96,586 77x18 | Whole beans

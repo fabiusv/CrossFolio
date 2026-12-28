@@ -12,7 +12,7 @@ PLUGIN = BUILD / "plugin/crossfolio-todo"
 
 # Portrait, 480 x 800, stock theme. The K/L gap is at x=393, where "abho" makes L likelier.
 # EDGE is the last part of K that always gives K.
-ADD, SAVE, SUGGEST = "95,764", "420,750", "148,442"
+ADD, SAVE, SUGGEST = "419,64", "420,750", "148,442"
 GAP, EDGE, BACKSPACE = "393,593", "381,593", "426,669"
 ABHO = ["56,593", "286,669", "286,593", "401,517"]
 # Shift, then letters while the panel still shows the previous layer.
@@ -92,9 +92,9 @@ def steps():
     yield from ["reset", "ready"]
     # Save a synthetic note, then reopen a title. A single learned word
     # would already make the history action reappear on the empty field.
-    yield from taps("115,182", "259,203")
+    yield from taps("202,226", "349,232")
     yield "shot:private"
-    yield from taps(*(LETTERS[c] for c in "ab abholrn"), SAVE, "74,424", ADD)
+    yield from taps(*(LETTERS[c] for c in "ab abholrn"), SAVE, "64,55", ADD)
     yield "shot:after-note"
     yield from taps(*pi)
     yield "shot:forgotten"

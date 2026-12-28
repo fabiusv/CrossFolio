@@ -1,10 +1,11 @@
-button 16,741 168x50 | + Add task
-text 41,749 118x34 | + Add task
-text 86,16 115x34 | 1 pending
-text 283,85 62x34 | Done
-text 41,85 66x34 | Inbox
-text 320,749 119x34 | Mock sync
-text 93,247 155x34 | Morning walk
-text 93,166 202x34 | Pick up the parcel
-text 161,85 68x34 | Today
-text 16,16 58x34 | Todo
+text 36,739 60x18 | 1 pending
+text 172,234 48x18 | Bring ID
+text 354,128 62x34 | Done
+text 96,234 62x18 | Due today
+text 96,322 62x18 | Due today
+text 60,128 66x34 | Inbox
+text 356,739 63x18 | Mock sync
+text 96,287 155x34 | Morning walk
+text 96,199 202x34 | Pick up the parcel
+text 188,42 103x43 | Tasks
+text 205,128 68x34 | Today

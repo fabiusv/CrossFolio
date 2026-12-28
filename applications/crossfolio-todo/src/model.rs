@@ -58,6 +58,12 @@ fn checksum(bytes: &[u8]) -> u32 {
         (a ^ u32::from(*b)).wrapping_mul(16777619)
     })
 }
+impl Task {
+    pub fn toggle(&mut self) {
+        self.done = !self.done;
+        self.pending = true;
+    }
+}
 impl State {
     fn parse(data: &[u8]) -> Option<Self> {
         let (s, _) = serde_json_core::from_slice_escaped::<Self>(data, &mut [0; NOTES]).ok()?;
