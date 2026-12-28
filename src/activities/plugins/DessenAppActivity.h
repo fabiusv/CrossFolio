@@ -59,6 +59,15 @@ class DessenAppActivity final : public Activity {
   // A frame the app refreshed while the Back that stopped its download was
   // on the way: kept off the panel, shown only if that Back draws nothing.
   bool frameHeld = false;
+#if FREEINK_DEVICE_PICCO
+  // CrossFolio's home app also gets clock ticks and where a swipe began (see loop()).
+  void addHomeEvents(freeink::ui::InputSnapshot& snap, dessen::FreeInkHost::Swipe& swipe);
+  const bool crossfolioHome;
+  unsigned long lastLoop = 0;
+  unsigned long lastTick = 0;
+  int tickFrames = 0;        // drawn by ticks since the last cleaning refresh
+  bool tickPending = false;  // pendingInput is a tick: if it draws nothing, neither does render()
+#endif
 };
 
 #endif  // CROSSPOINT_DESSEN_APPS

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "CrossFolio",
+  "description": "Dashboard, timer, paper and messages",
+  "id": "io.github.fabiusv.crossfolio.home",
+  "version": "0.1.0",
+  "authors": [
+    "fabiusv"
+  ],
+  "icon": "crossfolio-home.png",
+  "requires": [
+    "touch",
+    "psram"
+  ],
+  "home": true
+}

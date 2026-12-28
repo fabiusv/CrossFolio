@@ -9,8 +9,10 @@
 #include <esp_random.h>
 #include <sdk/dessen_abi.h>  // DSN_HOME_*
 
+#include <algorithm>
 #include <utility>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UiAppHelpers.h"
@@ -27,6 +29,12 @@ constexpr unsigned long FORCE_QUIT_HOLD_MS = 1000;
 // not slow it. ponytail: tuned by eye; raise if a heavy app's first frame drags.
 constexpr uint32_t STEP_BUDGET = 200000;
 constexpr int MAX_STEPS_PER_RENDER = 16;
+#if FREEINK_DEVICE_PICCO
+constexpr unsigned long HOME_TICK_MS = 5000;  // how late a countdown can end
+constexpr unsigned long COVERED_MS = 500;     // no loop() for this long: another screen was on top
+constexpr int HOME_SWIPE_STEPS = 72;          // fits the escape corner's height
+constexpr int HOME_EDGE_SWIPE = 5;
+#endif
 
 bool hasEvent(const fui::InputSnapshot& s) {
   return s.confirm || s.back || s.prev || s.next || (s.touchReleased && s.touchX >= 0);
@@ -38,7 +46,39 @@ DessenAppActivity::DessenAppActivity(GfxRenderer& renderer, MappedInputManager& 
     : Activity("DessenApp", renderer, mappedInput),
       appPath(std::move(appPath)),
       homeLauncher(homeLauncher),
-      uiTarget(makeUiTarget(renderer)) {}
+      uiTarget(makeUiTarget(renderer))
+#if FREEINK_DEVICE_PICCO
+      ,
+      crossfolioHome(homeLauncher && this->appPath.ends_with("/crossfolio-home/app.bin"))
+#endif
+{
+}
+
+#if FREEINK_DEVICE_PICCO
+// Dessen has no timer event, and its swipes carry no position. Both travel as a long press in the escape
+// corner, which loop() never passes on from a finger: x=0 is a tick, x=1..4 a swipe and y the height it began at.
+// x=5 is the edge swipe for Back, so the app can page its row from there on a screen without a Back.
+void DessenAppActivity::addHomeEvents(fui::InputSnapshot& snap, dessen::FreeInkHost::Swipe& swipe) {
+  const unsigned long now = millis();
+  if (now - lastLoop > COVERED_MS) lastTick = now;  // the frame must be restored before a tick may pass
+  lastLoop = now;
+  int x = 0, y = 0, touchX, touchY;
+  if (swipe != dessen::FreeInkHost::SwipeNone) {
+    int startY = 0;
+    mappedInput.wasSwipe(nullptr, &startY);
+    x = snap.back ? HOME_EDGE_SWIPE : swipe;
+    snap.back = false;
+    y = std::clamp(startY * HOME_SWIPE_STEPS / renderer.getScreenHeight(), 0, HOME_SWIPE_STEPS - 1);
+    swipe = dessen::FreeInkHost::SwipeNone;
+  } else if (hasEvent(snap) || now - lastTick < HOME_TICK_MS || mappedInput.isScreenTouchHeld(touchX, touchY)) {
+    return;
+  }
+  const fui::DeviceContext dev = uiTarget.deviceContext();
+  snap.touchReleased = snap.longPress = true;
+  snap.touchX = static_cast<int16_t>(dev.safeArea.left + x);
+  snap.touchY = static_cast<int16_t>(dev.safeArea.top + y);
+}
+#endif
 
 bool DessenAppActivity::loadApp() {
   HalFile file;
@@ -166,6 +206,10 @@ void DessenAppActivity::openKeyboard() {
     } else {
       services->deliverText(std::get<KeyboardResult>(result.data).text.c_str());
     }
+#if FREEINK_DEVICE_PICCO
+    // Clear the keyboard's outline on the returning frame, including a restored snapshot on cancel.
+    renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
+#endif
     requestUpdate();
   });
 }
@@ -213,6 +257,15 @@ void DessenAppActivity::loop() {
                                          : dessen::FreeInkHost::SwipeRight;
   }
 
+#if FREEINK_DEVICE_PICCO
+  bool tick = false;
+  if (crossfolioHome) {
+    const bool touched = hasEvent(snap) || appSwipe != dessen::FreeInkHost::SwipeNone;
+    addHomeEvents(snap, appSwipe);
+    tick = !touched && hasEvent(snap);
+  }
+#endif
+
   dessen::State state;
   bool deliver = false, home = false;
   {
@@ -237,6 +290,12 @@ void DessenAppActivity::loop() {
     // The Back that stopped a download, now the app waits: it does what Back does.
     if (state == dessen::State::Waiting && services->takeBack()) snap.back = true;
     deliver = state == dessen::State::Waiting && (hasEvent(snap) || appSwipe != dessen::FreeInkHost::SwipeNone);
+#if FREEINK_DEVICE_PICCO
+    // A tick never replaces input that render() has not taken yet.
+    if (tick && (hasEvent(pendingInput) || pendingSwipe != dessen::FreeInkHost::SwipeNone)) deliver = false;
+    if (deliver) tickPending = tick;
+    if (deliver && tick) lastTick = millis();
+#endif
     if (deliver) {
       pendingInput = snap;
       pendingSwipe = appSwipe;
@@ -337,6 +396,11 @@ void DessenAppActivity::render(RenderLock&&) {
   // Carries the board's bezel insets for the current rotation; the app draws inside them.
   const fui::DeviceContext device = uiTarget.deviceContext();
   bool drew = false;
+#if FREEINK_DEVICE_PICCO
+  const bool quiet = std::exchange(tickPending, false);
+#else
+  constexpr bool quiet = false;
+#endif
   dessen::State state = dessen::State::Running;
   for (int i = 0; i < MAX_STEPS_PER_RENDER; i++) {
     state = host.step(uiTarget, device, pendingInput, pendingSwipe, STEP_BUDGET);
@@ -345,6 +409,13 @@ void DessenAppActivity::render(RenderLock&&) {
     // The Back that stopped a download comes next: the screen it leads to is
     // the one shown, with one refresh; a frame before it is held back.
     if (host.takeRefreshRequest()) {
+#if FREEINK_DEVICE_PICCO
+      // Minutes repaint without a touch, so clean the panel as often as the reader does.
+      if (quiet && ++tickFrames >= SETTINGS.getRefreshFrequency()) {
+        tickFrames = 0;
+        renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+      }
+#endif
       frameHeld = services->backPending();
       if (!frameHeld) showFrame();
       drew = true;
@@ -366,7 +437,7 @@ void DessenAppActivity::render(RenderLock&&) {
   // us to repaint. The parked app can't redraw itself, so restore its last frame
   // to wipe the overlay. Gated on a parked state so long in-VM work (e.g. puzzle
   // generation, which also produces no frame) does not repaint every pass.
-  if (!drew && frameStored && (state == dessen::State::Waiting || state == dessen::State::Busy)) {
+  if (!drew && !quiet && frameStored && (state == dessen::State::Waiting || state == dessen::State::Busy)) {
     renderer.restoreBwBuffer();  // repaints the saved frame; frees the slot
     renderer.displayBuffer();
     frameStored = mappedInput.hasTouch() && storeOverlayFrame();  // only touch overlays need a standing copy
